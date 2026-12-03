@@ -26,7 +26,7 @@
   결과/페이지 상태 유지). 해시 3종(SHA256/MD5/SSDEEP) 복사, 파일 타입 상세,
   진단율 게이지, 벤더별 진단명 테이블, 태그/라벨, 파일 다운로드 (미보관 시 비활성)
 
-통계 화면은 이 앱에 없다 — 통계는 통계 앱(`/statistics`) 담당.
+통계 화면은 사이드바 "통계"(`/stats/inflow` · `/stats/type` · `/stats/detection`, 코드 `src/stats/`) — 구 통계 앱(`/statistics`)을 흡수했다. 권한은 `/sample` 앱의 `stats` 기능.
 
 ## 기술 스택
 
