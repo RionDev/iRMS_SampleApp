@@ -1,15 +1,12 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
 import { LoginPage } from '@common/pages/LoginPage';
 import { SignupPage } from '@common/pages/SignupPage';
 import { useAuthStore } from '@common/stores/authStore';
+import { SampleLayout } from './components/SampleLayout';
 import { SearchPage } from './pages/SearchPage';
-
-// 통계 화면은 echarts 가 커서 들어갈 때만 불러온다
-const InflowPage = lazy(() => import('./stats/pages/InflowPage').then((m) => ({ default: m.InflowPage })));
-const TypePage = lazy(() => import('./stats/pages/TypePage').then((m) => ({ default: m.TypePage })));
-const DetectionPage = lazy(() => import('./stats/pages/DetectionPage').then((m) => ({ default: m.DetectionPage })));
+import { DetectionPage, InflowPage, TypePage } from './stats/pages/lazy';
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -21,10 +18,19 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
   return children;
 }
 
-function StatsGuard({ children }: { children: React.ReactElement }) {
+/** 통계 화면을 받는 동안에도 사이드바·헤더를 그대로 둔다 (빈 화면이 깜빡이지 않게) */
+function StatsGuard({ title, children }: { title: string; children: React.ReactElement }) {
   return (
     <RequireAuth>
-      <Suspense fallback={<AppCenterMessage>통계 화면을 불러오는 중...</AppCenterMessage>}>{children}</Suspense>
+      <Suspense
+        fallback={
+          <SampleLayout title={title}>
+            <AppCenterMessage>통계 화면을 불러오는 중...</AppCenterMessage>
+          </SampleLayout>
+        }
+      >
+        {children}
+      </Suspense>
     </RequireAuth>
   );
 }
@@ -44,11 +50,11 @@ export function App() {
       {/* 샘플 상세는 라우트 없이 검색 화면의 오버레이 드로어로 처리 (admin 패턴) */}
       {/* 멀티 검색은 검색바에 해시 목록을 붙여넣으면 메인 화면에서 처리 (구 /multi 경로 흡수) */}
       <Route path="/multi" element={<Navigate to="/" replace />} />
-      {/* 통계 — 구 통계 앱(/statistics)을 흡수. 게이트웨이가 /statistics/* 를 여기로 넘긴다 */}
+      {/* 통계 — 구 통계 앱(/statistics)을 흡수 */}
       <Route path="/stats" element={<ToInflow />} />
-      <Route path="/stats/inflow" element={<StatsGuard><InflowPage /></StatsGuard>} />
-      <Route path="/stats/type" element={<StatsGuard><TypePage /></StatsGuard>} />
-      <Route path="/stats/detection" element={<StatsGuard><DetectionPage /></StatsGuard>} />
+      <Route path="/stats/inflow" element={<StatsGuard title="유입"><InflowPage /></StatsGuard>} />
+      <Route path="/stats/type" element={<StatsGuard title="파일 타입"><TypePage /></StatsGuard>} />
+      <Route path="/stats/detection" element={<StatsGuard title="진단"><DetectionPage /></StatsGuard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

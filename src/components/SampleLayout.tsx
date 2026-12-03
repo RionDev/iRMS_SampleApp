@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@common/components/AppLayout';
 import { useFeatures } from '@common/hooks/useFeatures';
 import { Feature, SAMPLE_APP } from '../features';
 import { navItems } from '../navigation';
+import { preloadStatsPages } from '../stats/pages/lazy';
 import { parseView } from '../stats/utils/view';
 
 interface SampleLayoutProps {
@@ -15,9 +16,13 @@ interface SampleLayoutProps {
 export function SampleLayout({ title, children }: SampleLayoutProps) {
   const { can } = useFeatures(SAMPLE_APP);
   const [params] = useSearchParams();
+  const canStats = can(Feature.STATS);
+  useEffect(() => {
+    if (canStats) preloadStatsPages();
+  }, [canStats]);
   const items = navItems({
     canSearch: can(Feature.SEARCH),
-    canStats: can(Feature.STATS),
+    canStats,
     view: parseView(params.get('view')),
   });
   return (

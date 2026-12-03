@@ -3,7 +3,7 @@
 악성 샘플 조회 앱 (vt_metadata 이식). 해시/진단명 검색, 샘플 상세(벤더별 진단명),
 멀티 해시 검색, 단건/배치 다운로드를 제공한다.
 BE 는 sample-service (`/api/sample/*`).
-통계 화면은 `src/stats/` (사이드바 "통계" — 유입 · 파일 타입 · 진단, 경로 `/stats/*`). 구 통계 앱(`/statistics`)을 흡수했고 게이트웨이가 옛 주소를 `/sample/stats/*` 로 넘긴다. 권한은 `/sample` 의 `stats` 기능(BE stats_service `features.py`), API 는 BE `stats/*`.
+통계 화면은 `src/stats/` (사이드바 "통계" — 유입 · 파일 타입 · 진단, 경로 `/stats/*`). 구 통계 앱(`/statistics`)을 흡수했다(옛 주소 넘김은 두지 않음). 권한은 `/sample` 의 `stats` 기능(BE stats_service `features.py`), API 는 BE `stats/*`.
 사이드바 없이 `AppLayout hideSidebar` 를 쓴다.
 
 멀티 해시 검색은 별도 페이지가 아니라 메인 검색바에서 처리한다 (VirusTotal 방식):
