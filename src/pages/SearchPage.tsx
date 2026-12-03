@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
-import { AppLayout } from '@common/components/AppLayout';
 import { TABLE_ROW_H, TABLE_THEAD_H } from '@common/components/BaseTable';
 import { Drawer } from '@common/components/Drawer';
 import { Pagination } from '@common/components/Pagination';
@@ -12,6 +11,7 @@ import { LAYOUT, useFixedPageSize } from '@common/hooks/useFixedPageSize';
 import { usePagedNav } from '@common/hooks/usePagedNav';
 import { useThemeStore } from '@common/stores/themeStore';
 import { CopyButton } from '../components/CopyButton';
+import { SampleLayout } from '../components/SampleLayout';
 import { EXPORT_ALL_MAX, ExportActions } from '../components/ExportActions';
 import { SampleDetailPanel } from '../components/SampleDetailPanel';
 import {
@@ -53,16 +53,16 @@ export function SearchPage() {
 
   if (!featuresLoaded) {
     return (
-      <AppLayout title="샘플 검색" appName="샘플" hideSidebar version={__APP_VERSION__}>
+      <SampleLayout title="샘플 검색">
         <AppCenterMessage>권한 확인 중...</AppCenterMessage>
-      </AppLayout>
+      </SampleLayout>
     );
   }
   if (!canSearch) {
     return (
-      <AppLayout title="샘플 검색" appName="샘플" hideSidebar version={__APP_VERSION__}>
+      <SampleLayout title="샘플 검색">
         <AppCenterMessage>샘플 검색 권한이 없습니다. 관리자에게 문의하세요.</AppCenterMessage>
-      </AppLayout>
+      </SampleLayout>
     );
   }
   return <SearchContent />;
@@ -119,13 +119,7 @@ function SearchContent() {
   );
 
   return (
-    <AppLayout
-      title="샘플 검색"
-      appName="샘플"
-      hideSidebar
-      version={__APP_VERSION__}
-      contentMaxWidth="1700px"
-    >
+    <SampleLayout title="샘플 검색">
       <SampleSearchBar
         meta={meta}
         onSearch={setReq}
@@ -159,7 +153,7 @@ function SearchContent() {
           />
         )}
       </Drawer>
-    </AppLayout>
+    </SampleLayout>
   );
 }
 

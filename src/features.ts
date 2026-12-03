@@ -9,4 +9,6 @@ export const Feature = {
   SEARCH: 'search',
   EXPORT_CSV: 'export_csv',
   DOWNLOAD: 'download',
+  /** 샘플 통계 (BE stats_service) — 구 통계 앱(/statistics)을 흡수한 사이드바 메뉴 */
+  STATS: 'stats',
 } as const;
