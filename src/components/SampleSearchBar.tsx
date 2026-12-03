@@ -297,6 +297,7 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <SearchInput
+            data-guide="sample-query"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onPaste={handlePaste}
@@ -333,6 +334,7 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
               setFilterPanel(!filterOpen);
               setHelpOpen(false);
             }}
+            data-guide="sample-filter"
             title="필터 선택 패널"
             aria-label="필터 선택 패널"
             aria-expanded={filterOpen}
@@ -359,6 +361,7 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
               setHelpOpen((v) => !v);
               setFilterPanel(false);
             }}
+            data-guide="sample-help"
             title="필터 문법 도움말"
             aria-expanded={helpOpen}
           >

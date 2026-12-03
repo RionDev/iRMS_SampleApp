@@ -214,7 +214,7 @@ export function ExportActions({ selected, listItems, listLabel, all }: ExportAct
   const modalProps = { selected, listItems, listLabel, all, defaultScope };
 
   return (
-    <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
+    <div data-guide="sample-export" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
       {/* 기능 권한이 없는 버튼은 숨긴다 (admin 앱 → 앱 상세 → 기능 권한) */}
       {can(Feature.EXPORT_CSV) && (
         <Button

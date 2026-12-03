@@ -1,3 +1,4 @@
+import type { GuideConfig } from '@common/components/GuideTour';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
 import { TABLE_ROW_H, TABLE_THEAD_H } from '@common/components/BaseTable';
@@ -45,6 +46,18 @@ const OVERHEAD =
 
 /** 선택/요약 툴바(40) + 아래 여백(8) + 전체 선택 행(26) — 단일/멀티 공통 */
 const TOOLBAR_H = 74;
+
+const SEARCH_GUIDE: GuideConfig = {
+  id: 'sample/search',
+  steps: [
+    { target: 'sidebar', title: '메뉴', body: '샘플 검색과 통계(유입 · 파일 타입 · 진단)를 오갑니다. 왼쪽 위 화살표로 메뉴를 접을 수 있습니다.' },
+    { target: 'sample-query', title: '검색창', body: '해시나 진단명을 넣고 Enter 를 누릅니다. 해시를 여러 개(줄바꿈·공백 구분, 최대 500개) 붙여 넣으면 한꺼번에 찾고, 못 찾은 해시는 따로 모아 보여 줍니다.' },
+    { target: 'sample-filter', title: '필터', body: '포맷·분류·벤더·태그·로케일, 진단율, 등록일을 골라 좁힙니다. 고르면 검색창에 label:trojan 같은 글자로 들어가므로 직접 써도 됩니다.' },
+    { target: 'sample-help', title: '필터 문법', body: '쓸 수 있는 필터와 값 목록입니다. 값을 누르면 검색창에 바로 들어갑니다.' },
+    { target: 'sample-results', title: '검색 결과', body: '줄을 누르면 오른쪽에 상세(벤더별 진단명 등)가 열립니다. 태그를 누르면 그 태그로 다시 검색합니다. 왼쪽 체크박스로 고른 샘플은 페이지를 넘겨도 유지됩니다.' },
+    { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다.' },
+  ],
+};
 
 export function SearchPage() {
   useAppAccess(SAMPLE_APP);
@@ -119,7 +132,7 @@ function SearchContent() {
   );
 
   return (
-    <SampleLayout title="샘플 검색">
+    <SampleLayout title="샘플 검색" guide={SEARCH_GUIDE}>
       <SampleSearchBar
         meta={meta}
         onSearch={setReq}
@@ -266,7 +279,7 @@ function SingleResults({
   };
 
   return (
-    <TableBlock>
+    <TableBlock guide="sample-results">
       <div
         style={{
           display: 'flex',
@@ -403,7 +416,7 @@ function MultiResults({
   const countStyle = (color: string) => ({ color, fontWeight: 700 as const });
 
   return (
-    <TableBlock>
+    <TableBlock guide="sample-results">
       {/* 요약 + 선택 액션 툴바 */}
       <div
         style={{

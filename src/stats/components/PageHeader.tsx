@@ -43,7 +43,9 @@ export function PageHeader({ view, onViewChange }: PageHeaderProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-        <ViewSelector view={view} onChange={onViewChange} />
+        <span data-guide="stats-view" style={{ display: 'inline-flex' }}>
+          <ViewSelector view={view} onChange={onViewChange} />
+        </span>
         <span style={{ fontSize: theme.fontSize.base, color: theme.colors.text, fontWeight: 600 }}>{periodText}</span>
         {meta.data && (
           <span style={{ marginLeft: 'auto', display: 'flex', gap: '12px', fontSize: theme.fontSize.sm }}>
@@ -56,7 +58,7 @@ export function PageHeader({ view, onViewChange }: PageHeaderProps) {
           </span>
         )}
       </div>
-      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+      <div data-guide="stats-kpi" style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
         <KpiCard label="전체 샘플" value={formatCount(total.data?.total_samples)} />
         <KpiCard label="기간 등록" value={formatCount(p?.registered)} sub={basis} accentColor={theme.colors.primary} />
         <KpiCard label="Black 비율" value={formatRatio(p?.black_ratio)} sub={basis} accentColor={theme.colors.danger} />
