@@ -55,7 +55,7 @@ const SEARCH_GUIDE: GuideConfig = {
     { target: 'sample-filter', title: '필터', body: '포맷·분류·벤더·태그·로케일, 진단율, 등록일을 골라 좁힙니다. 고르면 검색창에 label:trojan 같은 글자로 들어가므로 직접 써도 됩니다.' },
     { target: 'sample-help', title: '필터 문법', body: '쓸 수 있는 필터와 값 목록입니다. 값을 누르면 검색창에 바로 들어갑니다.' },
     { target: 'sample-results', title: '검색 결과', body: '줄을 누르면 오른쪽에 상세(벤더별 진단명 등)가 열립니다. 태그를 누르면 그 태그로 다시 검색합니다. 왼쪽 체크박스로 고른 샘플은 페이지를 넘겨도 유지됩니다.' },
-    { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다.' },
+    { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다. 고른 샘플 파일이 200개를 넘으면 등록일이 최신인 200개만 받습니다.' },
   ],
 };
 

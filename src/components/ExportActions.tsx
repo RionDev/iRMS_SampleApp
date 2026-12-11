@@ -13,6 +13,7 @@ import {
   BATCH_ZIP_PASSWORD,
 } from '../types/sample';
 import { CSV_COLUMNS, CSV_GROUPS, needsDiagnoses, samplesToCsv } from '../utils/csv';
+import { keepNewest } from '../utils/download';
 import { formatSize, saveBlob } from '../utils/format';
 import { sampleKey } from './SampleTable';
 
@@ -501,7 +502,14 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
 
   // 실제 파일이 보관(Stored)된 샘플만 다운로드 대상 — 아니면 파일 없는 ZIP 만 내려온다
   const target = scope === 'selected' ? selected : scope === 'list' ? listItems : allItems;
-  const stored = useMemo(() => (target ? target.filter(isStored) : null), [target]);
+  const storedAll = useMemo(() => (target ? target.filter(isStored) : null), [target]);
+  // 선택 항목은 한도를 넘으면 등록일 오래된 것부터 버리고 최신 BATCH_DOWNLOAD_MAX 개만 받는다
+  const stored = useMemo(
+    () =>
+      storedAll && scope === 'selected' ? keepNewest(storedAll, BATCH_DOWNLOAD_MAX) : storedAll,
+    [storedAll, scope],
+  );
+  const droppedCount = storedAll && stored ? storedAll.length - stored.length : 0;
   const storedBytes = useMemo(
     () => (stored ? stored.reduce((sum, s) => sum + s.file_size, 0) : 0),
     [stored],
@@ -573,7 +581,7 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
                   stored.length === 0 || overMax ? theme.colors.danger : theme.colors.text,
               }}
             >
-              {stored.length.toLocaleString()} / {(target?.length ?? 0).toLocaleString()}건
+              {(storedAll?.length ?? 0).toLocaleString()} / {(target?.length ?? 0).toLocaleString()}건
             </b>
           ) : (
             <span style={{ color: theme.colors.textMuted }}>
@@ -607,6 +615,12 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
           </span>
           <b style={{ color: theme.colors.warning }}>{BATCH_ZIP_PASSWORD}</b>
         </div>
+        {droppedCount > 0 && (
+          <div style={{ color: theme.colors.warning }}>
+            한도 {BATCH_DOWNLOAD_MAX}개를 넘어 최신 {stored?.length.toLocaleString()}건만 받습니다 — 등록일이
+            오래된 {droppedCount.toLocaleString()}건 제외
+          </div>
+        )}
         {(overMax || overSize) && (
           <div style={{ color: theme.colors.danger }}>
             {overMax
