@@ -11,4 +11,12 @@ export const Feature = {
   DOWNLOAD: 'download',
   /** 샘플 통계 (BE stats_service) — 구 통계 앱(/statistics)을 흡수한 사이드바 메뉴 */
   STATS: 'stats',
+  /** 데몬 관리 메뉴 · 화면 — 250 데몬 정책 조회 (Member~) */
+  DAEMON_VIEW: 'daemon_view',
+  /** 데몬 정책 입력 칸 · 되돌리기 · 저장 (Lead~) */
+  DAEMON_EDIT: 'daemon_edit',
+  /** 수집 제외 메뉴 · 화면 — 샘플 수집 제외 해시 · 라벨 조회 (Member~) */
+  EXCLUDE_VIEW: 'exclude_view',
+  /** 수집 제외 행 추가 · 수정 · 삭제 (Lead~) */
+  EXCLUDE_EDIT: 'exclude_edit',
 } as const;

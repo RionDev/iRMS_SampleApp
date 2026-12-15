@@ -4,7 +4,11 @@
 멀티 해시 검색, 단건/배치 다운로드를 제공한다.
 BE 는 sample-service (`/api/sample/*`).
 통계 화면은 `src/stats/` (사이드바 "통계" — 유입 · 파일 타입 · 진단, 경로 `/stats/*`). 구 통계 앱(`/statistics`)을 흡수했다(옛 주소 넘김은 두지 않음). 권한은 `/sample` 의 `stats` 기능(BE stats_service `features.py`), API 는 BE `stats/*`.
-사이드바 없이 `AppLayout hideSidebar` 를 쓴다.
+데몬 관리(`/daemons`, `pages/DaemonsPage`)와 수집 제외(`/exclude/:table`, `pages/ExcludePage`)는 2026-12-15 패턴 앱 · 위협정보 앱에서 화면 · 동작 · 문구 그대로 옮겼다(API 만 `/api/sample/*`).
+- 데몬 관리: photon-db `policy_daemon` 의 250 데몬 3개(NpClusmal · NpRegiMal · NpSigExt) 카드 · 키별 입력 · 되돌리기 · 저장(확인 창). BE 가 주는 키 명세로 칸을 그리고 `utils/policy.ts` 로 먼저 검사한다(정본은 BE `policy_spec.py`, 실제로 막는 건 BE 400 · 409). 156 배포 데몬 3개는 업데이트 앱
+- 수집 제외: 사이드바 "수집 제외" 묶음 — `수집 제외 해시`(policy_sample_exclude_hash) · `수집 제외 라벨`(policy_sample_exclude_label). 칸 정의는 BE `GET /tables/meta`, 그리기 · 입력 검사는 `utils/row.ts`(위협정보 앱과 같음). 메뉴 순서 · 이름은 `src/excludeTables.ts`
+- 저장 · 삭제 오류는 확인 창 안에 BE 문구 그대로(`components/ConfirmModal` · `utils/error.ts`). API 는 `services/policyService.ts`(mock 없음)
+- 샘플 앱 유입 통계 화면에는 이 둘을 더하지 않는다
 
 멀티 해시 검색은 별도 페이지가 아니라 메인 검색바에서 처리한다 (VirusTotal 방식):
 검색어에 유효 해시가 2개 이상이면 `SearchRequest.mode='multi'` 로 전환되고
@@ -66,7 +70,12 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 - 역할(`user.role === ...`)로 직접 분기하지 않는다 — 직위·팀 제한은 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 정한다
 - 기능 키는 `src/features.ts` 에 두고 BE 서비스 `src/features.py` 와 같은 값을 쓴다. 새 기능이면 BE 에 먼저 추가한다
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
-- 이 앱의 기능 키: `src/features.ts` (`search`·`export_csv`·`download`)
+- 이 앱의 기능 키: `src/features.ts` (`search`·`export_csv`·`download`·`stats`, `daemon_view`(데몬 관리 메뉴 · 화면)·`daemon_edit`(입력 칸 · 되돌리기 · 저장)·`exclude_view`(수집 제외 메뉴 · 화면)·`exclude_edit`(추가 · 행 수정 · 삭제 · enable 체크))
+- 사이드바는 권한 있는 메뉴만 보인다(`navigation.tsx`). `/` 에 들어왔는데 `search` 가 없으면 볼 수 있는 첫 메뉴로 보낸다(`firstMenuPath`)
+
+## 사용 안내
+
+- `sample/search`(메뉴 단계에 데몬 관리 · 수집 제외 포함) · 통계 화면들 · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
 
 ## BE API 대응
 
@@ -78,6 +87,9 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 | `getFilterMeta` | `/api/sample/meta/filters` | GET | 필터 사전 |
 | `downloadSample` | `/api/sample/samples/{hash}/download` | GET | 단건 다운로드 |
 | `batchDownload` | `/api/sample/samples/batch-download` | POST | 배치 ZIP |
+| `listDaemonPolicies` · `updateDaemonPolicies` | `/api/sample/daemon-policies` | GET · PUT | 데몬 정책 |
+| `getExcludeMeta` · `listRows` | `/api/sample/tables/meta` · `/api/sample/tables/{table}` | GET | 수집 제외 표 정의 · 행 |
+| `createRow` · `updateRow` · `deleteRow` | `/api/sample/policies/{table}[/{id}]` | POST · PUT · DELETE | 수집 제외 행 변경 |
 
 계약 SoT: `iRMS_BE/docs/plan/vt-sample-service.md` (구현 후 Swagger).
 

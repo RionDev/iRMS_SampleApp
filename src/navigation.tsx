@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { SidebarItem } from '@common/components/AppLayout';
+import { EXCLUDE_MENU } from './excludeTables';
 import type { View } from './stats/types/stats';
 
 const icon = (children: ReactNode) => (
@@ -22,15 +23,37 @@ const statsIcon = icon(
   </>,
 );
 
+const daemonIcon = icon(
+  <>
+    <line x1="4" y1="21" x2="4" y2="14" />
+    <line x1="4" y1="10" x2="4" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12" y2="3" />
+    <line x1="20" y1="21" x2="20" y2="16" />
+    <line x1="20" y1="12" x2="20" y2="3" />
+    <line x1="1" y1="14" x2="7" y2="14" />
+    <line x1="9" y1="8" x2="15" y2="8" />
+    <line x1="17" y1="16" x2="23" y2="16" />
+  </>,
+);
+const excludeIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+  </>,
+);
+
 interface NavOptions {
   canSearch: boolean;
   canStats: boolean;
+  canDaemon: boolean;
+  canExclude: boolean;
   /** 통계 보기(기간) — 통계 메뉴에 쿼리로 붙여 페이지를 옮겨도 기간이 유지된다 */
   view: View;
 }
 
 /** 샘플 앱 사이드바 — 권한 없는 메뉴는 숨긴다 (실제 차단은 BE) */
-export function navItems({ canSearch, canStats, view }: NavOptions): SidebarItem[] {
+export function navItems({ canSearch, canStats, canDaemon, canExclude, view }: NavOptions): SidebarItem[] {
   const items: SidebarItem[] = [];
   if (canSearch) items.push({ label: '샘플 검색', to: '/', icon: searchIcon });
   if (canStats) {
@@ -45,5 +68,20 @@ export function navItems({ canSearch, canStats, view }: NavOptions): SidebarItem
       ],
     });
   }
+  if (canDaemon) items.push({ label: '데몬 관리', to: '/daemons', icon: daemonIcon });
+  if (canExclude) {
+    items.push({
+      label: '수집 제외',
+      icon: excludeIcon,
+      children: EXCLUDE_MENU.map((t) => ({ label: t.label, to: `/exclude/${t.name}` })),
+    });
+  }
   return items;
+}
+
+/** 첫 진입 — 볼 수 있는 첫 메뉴 경로 (없으면 null) */
+export function firstMenuPath(items: SidebarItem[]): string | null {
+  const first = items[0];
+  if (!first) return null;
+  return 'children' in first ? (first.children[0]?.to ?? null) : first.to;
 }

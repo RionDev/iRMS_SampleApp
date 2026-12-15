@@ -28,6 +28,9 @@
 
 통계 화면은 사이드바 "통계"(`/stats/inflow` · `/stats/type` · `/stats/detection`, 코드 `src/stats/`) — 구 통계 앱(`/statistics`)을 흡수했다. 권한은 `/sample` 앱의 `stats` 기능.
 
+- **데몬 관리** (`/sample/daemons`): 250 데몬 3개(NpClusmal · NpRegiMal · NpSigExt)의 정책(photon-db `policy_daemon`)을 보고 고친다. 패턴 앱에서 옮김(2026-12-15)
+- **수집 제외** (`/sample/exclude/policy_sample_exclude_hash` · `.../policy_sample_exclude_label`): 샘플 수집에서 뺄 해시 · 라벨 표를 보고 고친다. 위협정보 앱에서 옮김(2026-12-15)
+
 ## 기술 스택
 
 React 18 + TypeScript, Vite, Zustand/Axios (common 제공), Vitest + RTL

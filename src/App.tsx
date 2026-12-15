@@ -5,6 +5,8 @@ import { LoginPage } from '@common/pages/LoginPage';
 import { SignupPage } from '@common/pages/SignupPage';
 import { useAuthStore } from '@common/stores/authStore';
 import { SampleLayout } from './components/SampleLayout';
+import { DaemonsPage } from './pages/DaemonsPage';
+import { ExcludePage } from './pages/ExcludePage';
 import { SearchPage } from './pages/SearchPage';
 import { DetectionPage, InflowPage, TypePage } from './stats/pages/lazy';
 
@@ -55,6 +57,10 @@ export function App() {
       <Route path="/stats/inflow" element={<StatsGuard title="유입"><InflowPage /></StatsGuard>} />
       <Route path="/stats/type" element={<StatsGuard title="파일 타입"><TypePage /></StatsGuard>} />
       <Route path="/stats/detection" element={<StatsGuard title="진단"><DetectionPage /></StatsGuard>} />
+      {/* 데몬 관리(250 데몬 정책) · 수집 제외 — 2026-12-15 패턴 앱 · 위협정보 앱에서 옮김 */}
+      <Route path="/daemons" element={<RequireAuth><DaemonsPage /></RequireAuth>} />
+      <Route path="/exclude/:table" element={<RequireAuth><ExcludePage /></RequireAuth>} />
+      <Route path="/exclude" element={<Navigate to="/exclude/policy_sample_exclude_hash" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
