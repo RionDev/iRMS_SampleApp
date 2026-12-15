@@ -1,6 +1,6 @@
 /** BE sample_service 수집 제외 표 응답 타입(log_service 와 같은 모양). 행은 표의 칸 이름을 키로 하는 객체다 — 칸 정의는 meta 가 준다. */
 
-export type ColumnKind = "uint" | "str" | "bool" | "md5" | "datetime" | "date";
+export type ColumnKind = "uint" | "str" | "bool" | "md5";
 
 export interface ColumnInfo {
   /** 표의 칸 이름 그대로 */

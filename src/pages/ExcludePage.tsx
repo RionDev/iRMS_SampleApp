@@ -20,7 +20,7 @@ import { Feature, SAMPLE_APP } from "../features";
 import { useExcludeMeta } from "../hooks/useExcludeMeta";
 import { useLoadError } from "../hooks/useLoadError";
 import { createRow, deleteRow, listRows, updateRow } from "../services/policyService";
-import type { ColumnInfo, LookupItem, Row, TableInfo } from "../types/exclude";
+import type { ColumnInfo, Row, TableInfo } from "../types/exclude";
 import { errorMessage, InputError } from "../utils/error";
 import { cellText, editableColumns, formErrors, toBody, toForm } from "../utils/row";
 
@@ -36,12 +36,10 @@ const GUIDE: GuideConfig = {
   ],
 };
 
-/** 입력 칸 하나 — 번호 칸은 lookup 이름을 목록으로 보여 주되 아무 번호나 넣을 수 있다. 빈칸은 NULL. */
-function Field({ col, value, error, lookups, onChange }: { col: ColumnInfo; value: string; error?: string; lookups: Record<string, LookupItem[]>; onChange: (v: string) => void }) {
+/** 입력 칸 하나. 빈칸은 NULL. */
+function Field({ col, value, error, onChange }: { col: ColumnInfo; value: string; error?: string; onChange: (v: string) => void }) {
   const { theme } = useThemeStore();
   const id = `field-${col.name}`;
-  const options = col.lookup ? (lookups[col.lookup] ?? []) : [];
-  const name = options.find((l) => String(l.id) === value)?.name;
   const hint = [col.kind === "md5" ? "32자리 hex" : null, col.max_length && col.kind === "str" ? `${col.max_length}자 이하` : null, col.nullable ? "빈칸 = NULL" : null]
     .filter(Boolean)
     .join(" · ");
@@ -50,7 +48,6 @@ function Field({ col, value, error, lookups, onChange }: { col: ColumnInfo; valu
       <label htmlFor={id} style={{ display: "flex", gap: "8px", alignItems: "baseline", marginBottom: "4px", fontSize: theme.fontSize.base, color: theme.colors.text }}>
         <span style={{ fontFamily: "monospace", fontWeight: 600 }}>{col.name}</span>
         {hint && <span style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>{hint}</span>}
-        {name && <span style={{ fontSize: theme.fontSize.sm, color: theme.colors.primary }}>{name}</span>}
       </label>
       {col.kind === "bool" ? (
         <SearchSelect id={id} value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
@@ -58,25 +55,14 @@ function Field({ col, value, error, lookups, onChange }: { col: ColumnInfo; valu
           <option value="0">0</option>
         </SearchSelect>
       ) : (
-        <>
-          <Input
-            id={id}
-            value={value}
-            error={error}
-            list={options.length ? `${id}-list` : undefined}
-            inputMode={col.kind === "uint" ? "numeric" : undefined}
-            maxLength={col.kind === "md5" ? 32 : (col.max_length ?? undefined)}
-            onChange={(e) => onChange(e.target.value)}
-            style={col.kind === "md5" ? { fontFamily: "monospace" } : undefined}
-          />
-          {options.length > 0 && (
-            <datalist id={`${id}-list`}>
-              {options.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </datalist>
-          )}
-        </>
+        <Input
+          id={id}
+          value={value}
+          error={error}
+          maxLength={col.kind === "md5" ? 32 : (col.max_length ?? undefined)}
+          onChange={(e) => onChange(e.target.value)}
+          style={col.kind === "md5" ? { fontFamily: "monospace" } : undefined}
+        />
       )}
       {error && col.kind === "bool" && <p role="alert" style={{ color: theme.colors.danger, fontSize: theme.fontSize.sm, margin: "4px 0 0" }}>{error}</p>}
     </div>
@@ -84,7 +70,7 @@ function Field({ col, value, error, lookups, onChange }: { col: ColumnInfo; valu
 }
 
 /** 추가 · 수정 창. row 가 있으면 수정(바뀐 칸만 보냄) + 삭제. */
-function RowModal({ info, row, lookups, onClose, onSaved }: { info: TableInfo; row: Row | null; lookups: Record<string, LookupItem[]>; onClose: () => void; onSaved: () => void }) {
+function RowModal({ info, row, onClose, onSaved }: { info: TableInfo; row: Row | null; onClose: () => void; onSaved: () => void }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
   const [form, setForm] = useState(() => toForm(info.columns, row ?? undefined));
@@ -114,7 +100,7 @@ function RowModal({ info, row, lookups, onClose, onSaved }: { info: TableInfo; r
     <Modal isOpen onClose={onClose} title={row ? `${info.name} id ${row.id} 수정` : `${info.name} 행 추가`} maxWidth={560}>
       <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
         {editableColumns(info.columns).map((col) => (
-          <Field key={col.name} col={col} value={form[col.name] ?? ""} error={errors[col.name]} lookups={lookups} onChange={(v) => setForm((f) => ({ ...f, [col.name]: v }))} />
+          <Field key={col.name} col={col} value={form[col.name] ?? ""} error={errors[col.name]} onChange={(v) => setForm((f) => ({ ...f, [col.name]: v }))} />
         ))}
       </div>
       {error && (
@@ -200,7 +186,6 @@ function ExcludeContent() {
   );
   const nav = usePagedNav<Row>({ fetcher, size: PAGE_SIZE, deps: [table, key, reloadKey] });
 
-  const venderCol = info?.columns.find((col) => col.lookup === "vender");
   const hasEnable = info?.columns.some((col) => col.name === "enable") ?? false;
   const columns = useMemo<TableColumn<Row>[]>(
     () =>
@@ -239,14 +224,6 @@ function ExcludeContent() {
       </TableHeader>
       <div data-guide="table-filter" style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
         <Input id="table-q" aria-label="찾기" placeholder="글자 칸 찾기 (Enter)" value={qText} onChange={(e) => setQText(e.target.value)} onBlur={applyQ} onKeyDown={(e) => e.key === "Enter" && applyQ()} />
-        {venderCol && (
-          <SearchSelect aria-label={venderCol.name} value={filters[venderCol.name] ?? ""} onChange={(e) => setFilters({ ...filters, [venderCol.name]: e.target.value === "" ? undefined : Number(e.target.value) })}>
-            <option value="">{venderCol.name} 전체</option>
-            {(lookups.vender ?? []).map((l) => (
-              <option key={l.id} value={l.id}>{l.id} {l.name}</option>
-            ))}
-          </SearchSelect>
-        )}
         {hasEnable && (
           <SearchSelect aria-label="enable" value={filters.enable ?? ""} onChange={(e) => setFilters({ ...filters, enable: e.target.value === "" ? undefined : Number(e.target.value) })}>
             <option value="">enable 전체</option>
@@ -269,7 +246,6 @@ function ExcludeContent() {
           key={editing === "new" ? "new" : String(editing.id)}
           info={info}
           row={editing === "new" ? null : editing}
-          lookups={lookups}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
