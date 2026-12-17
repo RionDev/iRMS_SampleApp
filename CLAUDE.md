@@ -70,7 +70,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 - 진단율 색상 규칙은 `utils/format.ts` `detectionColor` 한 곳에서만 정의
   (0 → success, ≤30% → warning, >30% → danger — 테이블/게이지 공통)
 - 다운로드는 blob 응답 + `utils/format.ts` `saveBlob`. 실패 시
-  `extractErrorDetail` 로 `{"detail": "not_stored"|"fetch_failed"}` 를 해석해 안내
+  `extractErrorDetail` 로 `{"detail": "not_stored"|"file_missing"|"fetch_failed"}` 를 해석해 안내 — 파일 없음 "저장소에 파일이 없어요. 저장 서버에서 지워졌거나 옮겨졌어요." / 연결 실패 "저장소에 연결하지 못했어요. 잠시 뒤 다시 받아 주세요."(2026-12-17 목업 tachyon v3 ⑤, 패턴 앱 Tachyon 상세와 같은 말, `SampleDetailPanel` `DOWNLOAD_ERROR_LABEL`). 묶음 받기는 BE 헤더 `X-Download-Failed` 를 `parseFailedHeader` 로 읽어 못 받은 것이 있으면 창을 닫지 않고 "파일 없음 N · 연결 실패 N · 보관 안 됨 N" 을 보인다(받을 것이 하나도 없는 404 no_files 도 같은 줄)
 
 ## 앱·기능 권한 (필수)
 
@@ -95,7 +95,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 | `multiSearch` | `/api/sample/samples/multi-search` | POST | 멀티 검색 |
 | `getFilterMeta` | `/api/sample/meta/filters` | GET | 필터 사전 |
 | `downloadSample` | `/api/sample/samples/{hash}/download` | GET | 단건 다운로드 |
-| `batchDownload` | `/api/sample/samples/batch-download` | POST | 배치 ZIP |
+| `batchDownload` | `/api/sample/samples/batch-download` | POST | 배치 ZIP + 이유별 실패 개수(`X-Download-Failed`) |
 | `listDaemonPolicies` · `updateDaemonPolicies` | `/api/sample/daemon-policies` | GET · PUT | 데몬 정책 |
 | `getExcludeMeta` · `listRows` | `/api/sample/tables/meta` · `/api/sample/tables/{table}` | GET | 수집 제외 표 정의 · 행 |
 | `createRow` · `updateRow` · `deleteRow` | `/api/sample/policies/{table}[/{id}]` | POST · PUT · DELETE | 수집 제외 행 변경 |

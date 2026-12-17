@@ -5,7 +5,7 @@ import { SearchInput } from '@common/components/SearchInput';
 import { useFeatures } from '@common/hooks/useFeatures';
 import { useThemeStore } from '@common/stores/themeStore';
 import { Feature, SAMPLE_APP } from '../features';
-import { batchDownload, extractErrorDetail, getDiagnosesMap } from '../services/sampleService';
+import { batchDownload, extractErrorDetail, failedTotal, getDiagnosesMap, parseFailedHeader, type BatchFailures } from '../services/sampleService';
 import type { SampleSummary } from '../types/sample';
 import {
   BATCH_DOWNLOAD_MAX,
@@ -46,6 +46,14 @@ interface ExportActionsProps {
 type Scope = 'selected' | 'list' | 'all';
 
 /** 받을 수 있는 줄 — 예외 · 화이트도 풀과 상관없이 같은 다운로드 권한으로 받는다 (BE downloadable) */
+
+/** 묶음 받기 실패 이유별 개수 — "파일 없음 3 · 연결 실패 0 · 보관 안 됨 1" (+ 그 밖) */
+export function failureText(f: BatchFailures): string {
+  const parts = [`파일 없음 ${f.file_missing}`, `연결 실패 ${f.fetch_failed}`, `보관 안 됨 ${f.not_stored}`];
+  if (f.other) parts.push(`그 밖 ${f.other}`);
+  return parts.join(' · ');
+}
+
 function isStored(s: SampleSummary): boolean {
   return isDownloadable(s);
 }
@@ -531,15 +539,24 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
     setDownloading(true);
     setNotice(null);
     try {
-      const blob = await batchDownload(stored.map(sampleRef));
+      const { blob, failed } = await batchDownload(stored.map(sampleRef));
       saveBlob(blob, `${filename.trim() || 'samples'}.zip`);
-      onClose();
+      if (failedTotal(failed) === 0) {
+        onClose();
+        return;
+      }
+      // 받은 것만 ZIP 에 — 못 받은 것은 이유를 나눠 알린다 (목업 tachyon v3 ⑤)
+      setNotice(`받은 것만 ZIP 으로 받았어요. 못 받은 것: ${failureText(failed)}`);
+      setDownloading(false);
     } catch (err) {
       const detail = await extractErrorDetail(err);
+      const failed = parseFailedHeader((err as { response?: { headers?: Record<string, unknown> } })?.response?.headers?.['x-download-failed']);
       setNotice(
         detail === 'size_limit_exceeded'
           ? `총 용량 한도(${formatSize(BATCH_DOWNLOAD_MAX_BYTES)})를 초과했습니다 — 범위를 좁혀 주세요.`
-          : (detail ?? '배치 다운로드에 실패했습니다.'),
+          : detail === 'no_files' && failedTotal(failed) > 0
+            ? `받을 수 있는 파일이 없어요: ${failureText(failed)}`
+            : (detail ?? '배치 다운로드에 실패했습니다.'),
       );
       setDownloading(false);
     }

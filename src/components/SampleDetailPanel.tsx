@@ -16,9 +16,11 @@ const PATTERN_VIEW = 'view';
 import { DetectionDonut } from './DetectionDonut';
 import { TagBadge } from './TagBadge';
 
-const DOWNLOAD_ERROR_LABEL: Record<string, string> = {
+// 받기 실패 — 파일 없음 · 연결 실패를 나눠 알린다 (목업 tachyon v3 ⑤, 패턴 앱 Tachyon 상세와 같은 말)
+export const DOWNLOAD_ERROR_LABEL: Record<string, string> = {
   not_stored: '보관 중인 샘플이 아니어서 다운로드할 수 없습니다.',
-  fetch_failed: '샘플 저장소에서 파일을 가져오지 못했습니다.',
+  file_missing: '저장소에 파일이 없어요. 저장 서버에서 지워졌거나 옮겨졌어요.',
+  fetch_failed: '저장소에 연결하지 못했어요. 잠시 뒤 다시 받아 주세요.',
 };
 
 function SectionTitle({ children }: { children: ReactNode }) {

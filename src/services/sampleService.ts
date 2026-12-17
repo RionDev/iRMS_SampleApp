@@ -104,7 +104,7 @@ export async function getFilterMeta(): Promise<FilterMeta> {
   return res.data;
 }
 
-/** 단건 파일 다운로드 (풀별 경로 규칙은 BE) — 미보관/SFTP 실패 시 404 {"detail": "not_stored"|"fetch_failed"} */
+/** 단건 파일 다운로드 (풀별 경로 규칙은 BE) — 404 {"detail": "not_stored"(보관 안 됨) | "file_missing"(저장 서버에 파일 없음) | "fetch_failed"(저장소 접속 · 전송 실패)} */
 export async function downloadSample(ref: SampleRef): Promise<Blob> {
   if (USE_MOCK) return mock.downloadSample(ref.hash);
   const res = await apiClient.get<Blob>(`/api/sample/samples/${ref.hash}/download`, {
@@ -115,15 +115,42 @@ export async function downloadSample(ref: SampleRef): Promise<Blob> {
   return res.data;
 }
 
-/** 배치 다운로드 (최대 200개) — 줄마다 풀을 골라(items) AES ZIP 스트림 */
-export async function batchDownload(refs: SampleRef[]): Promise<Blob> {
-  if (USE_MOCK) return mock.batchDownload(refs.map((r) => r.hash));
+/** 묶음 받기에서 못 받은 것 — 이유별 개수 (BE 응답 헤더 X-Download-Failed `file_missing=3,fetch_failed=0,not_stored=1`) */
+export interface BatchFailures {
+  file_missing: number;
+  fetch_failed: number;
+  not_stored: number;
+  /** 그 밖(not_found · invalid_hash) */
+  other: number;
+}
+
+export function parseFailedHeader(value: unknown): BatchFailures {
+  const out: BatchFailures = { file_missing: 0, fetch_failed: 0, not_stored: 0, other: 0 };
+  if (typeof value !== 'string') return out;
+  for (const part of value.split(',')) {
+    const [k, v] = part.split('=');
+    const n = Number(v);
+    if (!k || !Number.isFinite(n)) continue;
+    const key = k.trim();
+    if (key === 'file_missing' || key === 'fetch_failed' || key === 'not_stored') out[key] += n;
+    else out.other += n;
+  }
+  return out;
+}
+
+export function failedTotal(f: BatchFailures): number {
+  return f.file_missing + f.fetch_failed + f.not_stored + f.other;
+}
+
+/** 배치 다운로드 (최대 200개) — 줄마다 풀을 골라(items) AES ZIP 스트림. 받은 것만 ZIP 에, 못 받은 것은 이유별 개수 */
+export async function batchDownload(refs: SampleRef[]): Promise<{ blob: Blob; failed: BatchFailures }> {
+  if (USE_MOCK) return { blob: await mock.batchDownload(refs.map((r) => r.hash)), failed: parseFailedHeader(undefined) };
   const res = await apiClient.post<Blob>(
     '/api/sample/samples/batch-download',
     { items: refs },
     { responseType: 'blob', timeout: DOWNLOAD_TIMEOUT_MS },
   );
-  return res.data;
+  return { blob: res.data, failed: parseFailedHeader(res.headers?.['x-download-failed']) };
 }
 
 /**
