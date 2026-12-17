@@ -45,8 +45,6 @@ interface ExportActionsProps {
 
 type Scope = 'selected' | 'list' | 'all';
 
-/** 받을 수 있는 줄 — 예외 · 화이트도 풀과 상관없이 같은 다운로드 권한으로 받는다 (BE downloadable) */
-
 /** 묶음 받기 실패 이유별 개수 — "파일 없음 3 · 연결 실패 0 · 보관 안 됨 1" (+ 그 밖) */
 export function failureText(f: BatchFailures): string {
   const parts = [`파일 없음 ${f.file_missing}`, `연결 실패 ${f.fetch_failed}`, `보관 안 됨 ${f.not_stored}`];
@@ -54,6 +52,7 @@ export function failureText(f: BatchFailures): string {
   return parts.join(' · ');
 }
 
+/** 받을 수 있는 줄 — 예외 · 화이트도 풀과 상관없이 같은 다운로드 권한으로 받는다 (BE downloadable) */
 function isStored(s: SampleSummary): boolean {
   return isDownloadable(s);
 }
