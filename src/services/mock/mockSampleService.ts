@@ -7,6 +7,8 @@ import type {
   FilterOption,
   MultiSearchResult,
   SampleDetail,
+  SamplePatterns,
+  SampleRef,
   SampleSearchQuery,
   SampleSummary,
 } from '../../types/sample';
@@ -108,7 +110,7 @@ function matchesQuery(s: SampleDetail, query: SampleSearchQuery): boolean {
   if (query.ratio_min !== undefined && (s.detect_ratio ?? -1) < query.ratio_min) return false;
   if (query.ratio_max !== undefined && (s.detect_ratio ?? 101) > query.ratio_max) return false;
 
-  const date = s.register_date.substring(0, 10);
+  const date = (s.register_date ?? '').substring(0, 10);
   if (query.date_from && date < query.date_from) return false;
   if (query.date_to && date > query.date_to) return false;
 
@@ -194,4 +196,16 @@ export async function batchDownload(hashes: string[]): Promise<Blob> {
   // mock 은 실제 AES ZIP 이 아니라 매니페스트 텍스트를 담는다.
   const lines = ['mock batch download (실제 BE 는 AES ZIP 을 반환)', ...hashes];
   return new Blob([lines.join('\n')], { type: 'application/zip' });
+}
+
+/** 근거 패턴 수 — mock 은 악성만, 숫자는 고정 예시 */
+export async function getSamplePatterns(ref: SampleRef): Promise<SamplePatterns> {
+  await delay(150);
+  const malware = ref.pool === 'malware';
+  return {
+    pool_kind: ref.pool, id: ref.id, md5: ref.hash.slice(0, 32),
+    hdb: malware ? 1 : null, hsb: malware ? 0 : null, ihb: malware ? 0 : null, mdb: malware ? 3 : null,
+    ldb: malware ? 1 : null, cluster_id: malware ? 50003300 : null,
+    except_ihb: malware ? null : 1, except_mdb: malware ? null : 2,
+  };
 }

@@ -4,7 +4,11 @@
 // 규약: 응답의 lookup/dict 필드(pool/format/locale/... , tags/labels)는 BE가
 // name 문자열로 해석해 내려주고, 검색 필터 파라미터는 id 로 보낸다.
 
+/** 풀 종류 — malware(Black · Gray, sample_malware) · exception(예외, sample_exception) · white(화이트, isarc-db.white_sample) */
+export type PoolKind = 'malware' | 'exception' | 'white';
+
 export interface SampleSummary {
+  /** 풀 안 id — 같은 md5 가 여러 풀(또는 화이트 여러 행)이면 pool_kind + id 로 구분한다 */
   id: number;
   /** DB 스키마상 NULL 허용 (md5 가 필수 UNIQUE 키) */
   sha256: string | null;
@@ -12,7 +16,10 @@ export interface SampleSummary {
   /** bs:chunk1:chunk2 조합 문자열, 없으면 null */
   ssdeep: string | null;
   file_size: number;
+  /** 풀 이름 — Black · Gray · 예외 · 화이트 */
   pool: string | null;
+  /** 해시 검색이면 악성 뒤에 예외 · 화이트 줄이 붙는다 (예전 응답 · mock 은 없음 = malware) */
+  pool_kind?: PoolKind;
   format: string | null;
   category: string | null;
   /** 파일 타입 세부 (전부 name 해석, 값 없으면 null) */
@@ -31,8 +38,36 @@ export interface SampleSummary {
   source: string | null;
   tags: string[];
   labels: string[];
-  register_date: string;
+  /** 화이트는 없음 (null) */
+  register_date: string | null;
   storage_status: string | null;
+  /** 받을 수 있는지 (보관 상태 · 경로 · 화이트 보관 서버) — 없으면 storage_status 로 판단 */
+  downloadable?: boolean;
+  /** 화이트만 — 보관 파일 이름 · 경로 */
+  file_name?: string | null;
+  file_path?: string | null;
+}
+
+/** 상세 · 다운로드 · 근거 패턴 수 대상 — 검색 결과 줄의 해시 + 풀 + 풀 안 id */
+export interface SampleRef {
+  hash: string;
+  pool: PoolKind;
+  id: number;
+}
+
+/** GET /samples/{hash}/patterns — 악성: 근거 패턴 수, 예외 · 화이트: 근거 예외 키 수. 해당 없는 칸은 null */
+export interface SamplePatterns {
+  pool_kind: PoolKind;
+  id: number;
+  md5: string;
+  hdb: number | null;
+  hsb: number | null;
+  ihb: number | null;
+  mdb: number | null;
+  ldb: number | null;
+  cluster_id: number | null;
+  except_ihb: number | null;
+  except_mdb: number | null;
 }
 
 /** 파일 세부 타입 (전부 name 해석, 값 없으면 null) */
@@ -56,7 +91,7 @@ export interface SampleDiagnosis {
 export interface SampleDetail extends SampleSummary {
   /** 화면용 중첩 타입 객체 (세부 name 은 SampleSummary 에도 평면으로 포함) */
   type: SampleTypeDetail | null;
-  /** 미진단 벤더 제외 */
+  /** 미진단 벤더 제외 (예외 · 화이트는 빈 목록) */
   diagnoses: SampleDiagnosis[];
   /** storage 상태 기반 다운로드 가능 여부 */
   downloadable: boolean;

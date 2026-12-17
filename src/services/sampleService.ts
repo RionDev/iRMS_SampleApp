@@ -7,6 +7,8 @@ import type {
   FilterMeta,
   MultiSearchResult,
   SampleDetail,
+  SamplePatterns,
+  SampleRef,
   SampleSearchQuery,
   SampleSummary,
 } from '../types/sample';
@@ -57,10 +59,22 @@ export async function getSamples(
   return res.data;
 }
 
-/** 64hex→sha256 / 32hex→md5 자동 판별 (그 외 BE 가 400) */
-export async function getSampleDetail(hash: string): Promise<SampleDetail> {
-  if (USE_MOCK) return mock.getSampleDetail(hash);
-  const res = await apiClient.get<SampleDetail>(`/api/sample/samples/${hash}`);
+/** 풀 고르기 쿼리 — malware 는 기본이라 pool 을 빼도 되지만 id 와 같이 늘 보낸다 (BE 가 그 행인지 확인) */
+function poolParams(ref: SampleRef) {
+  return { pool: ref.pool, id: ref.id };
+}
+
+/** 64hex→sha256 / 32hex→md5 자동 판별 (그 외 BE 가 400). 풀 + 풀 안 id 로 정확히 그 줄 */
+export async function getSampleDetail(ref: SampleRef): Promise<SampleDetail> {
+  if (USE_MOCK) return mock.getSampleDetail(ref.hash);
+  const res = await apiClient.get<SampleDetail>(`/api/sample/samples/${ref.hash}`, { params: poolParams(ref) });
+  return res.data;
+}
+
+/** 이 샘플이 근거인 패턴 수(악성) · 근거 예외 키 수(예외 · 화이트) — 상세 본문이 뜬 뒤 따로 부른다 (예외 키는 0.5초쯤) */
+export async function getSamplePatterns(ref: SampleRef): Promise<SamplePatterns> {
+  if (USE_MOCK) return mock.getSamplePatterns(ref);
+  const res = await apiClient.get<SamplePatterns>(`/api/sample/samples/${ref.hash}/patterns`, { params: poolParams(ref) });
   return res.data;
 }
 
@@ -90,22 +104,23 @@ export async function getFilterMeta(): Promise<FilterMeta> {
   return res.data;
 }
 
-/** 단건 파일 다운로드 — 미보관/SFTP 실패 시 404 {"detail": "not_stored"|"fetch_failed"} */
-export async function downloadSample(hash: string): Promise<Blob> {
-  if (USE_MOCK) return mock.downloadSample(hash);
-  const res = await apiClient.get<Blob>(`/api/sample/samples/${hash}/download`, {
+/** 단건 파일 다운로드 (풀별 경로 규칙은 BE) — 미보관/SFTP 실패 시 404 {"detail": "not_stored"|"fetch_failed"} */
+export async function downloadSample(ref: SampleRef): Promise<Blob> {
+  if (USE_MOCK) return mock.downloadSample(ref.hash);
+  const res = await apiClient.get<Blob>(`/api/sample/samples/${ref.hash}/download`, {
+    params: poolParams(ref),
     responseType: 'blob',
     timeout: DOWNLOAD_TIMEOUT_MS,
   });
   return res.data;
 }
 
-/** 배치 다운로드 (최대 50개) — AES ZIP 스트림 */
-export async function batchDownload(hashes: string[]): Promise<Blob> {
-  if (USE_MOCK) return mock.batchDownload(hashes);
+/** 배치 다운로드 (최대 200개) — 줄마다 풀을 골라(items) AES ZIP 스트림 */
+export async function batchDownload(refs: SampleRef[]): Promise<Blob> {
+  if (USE_MOCK) return mock.batchDownload(refs.map((r) => r.hash));
   const res = await apiClient.post<Blob>(
     '/api/sample/samples/batch-download',
-    { hashes },
+    { items: refs },
     { responseType: 'blob', timeout: DOWNLOAD_TIMEOUT_MS },
   );
   return res.data;

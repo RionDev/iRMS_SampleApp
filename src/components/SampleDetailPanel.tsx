@@ -4,9 +4,15 @@ import { useFeatures } from '@common/hooks/useFeatures';
 import { useThemeStore } from '@common/stores/themeStore';
 import { Feature, SAMPLE_APP } from '../features';
 import { downloadSample, extractErrorDetail, getSampleDetail } from '../services/sampleService';
-import { BATCH_ZIP_PASSWORD, type SampleDetail } from '../types/sample';
+import { BATCH_ZIP_PASSWORD, type SampleDetail, type SampleRef } from '../types/sample';
 import { formatDate, formatSizeDetailed, saveBlob, storageStatusLabel } from '../utils/format';
+import { POOL_LABEL } from '../utils/pool';
 import { CopyButton } from './CopyButton';
+import { EvidencePatterns } from './EvidencePatterns';
+
+/** 패턴 앱 — "이 샘플이 근거인 패턴" 상자는 패턴 앱 보기 권한이 있을 때만 */
+const PATTERN_APP = '/pattern';
+const PATTERN_VIEW = 'view';
 import { DetectionDonut } from './DetectionDonut';
 import { TagBadge } from './TagBadge';
 
@@ -116,7 +122,8 @@ const TYPE_FIELD_LABELS: [keyof NonNullable<SampleDetail['type']>, string][] = [
 ];
 
 interface SampleDetailPanelProps {
-  hash: string;
+  /** 검색 결과 줄 — 해시 + 풀 + 풀 안 id */
+  target: SampleRef;
   /** 전체 벤더명 (meta/filters) — 미진단 벤더까지 진단명 표에 노출하기 위함 */
   vendorNames: string[];
   onClose: () => void;
@@ -126,9 +133,10 @@ interface SampleDetailPanelProps {
  * 샘플 상세 패널 — Drawer 내부에서 렌더되는 body-only 컴포넌트 (admin 패턴).
  * 페이지 이동 없이 열리므로 검색 결과/페이지 상태가 유지된다.
  */
-export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPanelProps) {
+export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetailPanelProps) {
   const { theme, isDarkMode } = useThemeStore();
   const { can } = useFeatures(SAMPLE_APP);
+  const pattern = useFeatures(PATTERN_APP);
 
   const [detail, setDetail] = useState<SampleDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,7 +151,7 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
     setDetail(null);
     setNotice(null);
 
-    getSampleDetail(hash)
+    getSampleDetail(target)
       .then((d) => {
         if (!active) return;
         setDetail(d);
@@ -157,7 +165,7 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
     return () => {
       active = false;
     };
-  }, [hash]);
+  }, [target]);
 
   // 전체 벤더(meta) + 진단명 있는 벤더 합집합 — 미진단 벤더도 노출한다
   const vendorRows = useMemo(() => {
@@ -174,7 +182,7 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
     setDownloading(true);
     setNotice(null);
     try {
-      const blob = await downloadSample(detail.sha256 ?? detail.md5);
+      const blob = await downloadSample(target);
       // BE 가 배치와 같은 암호 ZIP 으로 내려준다 (안에 <hash>.bin)
       saveBlob(blob, `${detail.sha256 ?? detail.md5}.zip`);
     } catch (error) {
@@ -199,7 +207,7 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
       {/* 헤더 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <span style={{ fontSize: theme.fontSize.lg, fontWeight: 700, color: theme.colors.text }}>
-          샘플 상세
+          {detail ? `${target.pool === 'malware' ? (detail.pool ?? '') : POOL_LABEL[target.pool]} 샘플 상세`.trim() : '샘플 상세'}
         </span>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
           {notice && (
@@ -234,7 +242,9 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
       {loading && <div style={centerStyle}>로딩 중...</div>}
       {!loading && notFound && <div style={centerStyle}>샘플을 찾을 수 없습니다.</div>}
 
-      {!loading && detail && (
+      {!loading && detail && target.pool !== 'malware' && <PoolDetailBody detail={detail} pool={target.pool} />}
+
+      {!loading && detail && target.pool === 'malware' && (
         <>
           {/* 진단 요약 + 핵심 정보 */}
           <div style={{ display: 'flex', gap: '24px' }}>
@@ -397,6 +407,60 @@ export function SampleDetailPanel({ hash, vendorNames, onClose }: SampleDetailPa
           </div>
         </>
       )}
+
+      {/* 상세 아래 상자 — 본문이 뜬 뒤 따로 불러온다 (목업 ② · ③) */}
+      {!loading && detail && pattern.can(PATTERN_VIEW) && <EvidencePatterns target={target} />}
+    </div>
+  );
+}
+
+/** 예외 · 화이트 상세 — 있는 칸만 (목업 ③). 진단 · 태그 · 라벨(화이트는 SHA256 · 등록일 · 파일 타입도) 은 "없음" */
+function PoolDetailBody({ detail, pool }: { detail: SampleDetail; pool: 'exception' | 'white' }) {
+  const { theme } = useThemeStore();
+  const muted = { color: theme.colors.textMuted, fontSize: theme.fontSize.sm };
+  const white = pool === 'white';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      {!white && <HashRow label="SHA256" value={detail.sha256} />}
+      <HashRow label="MD5" value={detail.md5} />
+      {white && (
+        <InfoRow label="파일 이름" mono>
+          {detail.file_name || '-'}
+          {detail.file_name && <CopyButton text={detail.file_name} />}
+        </InfoRow>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+        <InfoRow label="크기">{formatSizeDetailed(detail.file_size)}</InfoRow>
+        <InfoRow label="풀">{detail.pool ?? POOL_LABEL[pool]}</InfoRow>
+        {white ? (
+          <InfoRow label="경로" mono>{detail.file_path || '-'}</InfoRow>
+        ) : (
+          <>
+            <InfoRow label="등록일">{formatDate(detail.register_date)}</InfoRow>
+            <InfoRow label="보관 상태">{storageStatusLabel(detail.storage_status)}</InfoRow>
+          </>
+        )}
+      </div>
+      {!white && detail.type && (
+        <div style={{ borderTop: `1px solid ${theme.colors.border}`, paddingTop: '12px', marginTop: '8px' }}>
+          <SectionTitle>파일 타입</SectionTitle>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+            <InfoRow label="포맷 / 분류">
+              {detail.type.format ?? '-'} · {detail.type.category ?? '-'}
+            </InfoRow>
+            {TYPE_FIELD_LABELS.map(([field, label]) => (
+              <InfoRow key={field} label={label}>
+                {detail.type?.[field] ?? <span style={{ color: theme.colors.textMuted }}>-</span>}
+              </InfoRow>
+            ))}
+          </div>
+        </div>
+      )}
+      <div style={{ ...muted, marginTop: '6px' }}>
+        {white
+          ? 'SHA256 · 등록일 · 파일 타입 · 진단 · 태그 · 라벨 없음 (화이트 표에 없는 정보)'
+          : `${detail.type ? '' : '파일 타입 · '}진단 · 태그 · 라벨 없음 (예외 표에 없는 정보)`}
+      </div>
     </div>
   );
 }

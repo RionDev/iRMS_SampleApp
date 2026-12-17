@@ -71,7 +71,8 @@ export function samplesToCsv(
   const cols = keys ? CSV_COLUMNS.filter((c) => keys.includes(c.key)) : CSV_COLUMNS;
   const header = cols.map((c) => c.label).join(',');
   const rows = items.map((s) => {
-    const key = s.sha256 ?? s.md5;
+    // 벤더 진단명은 악성 샘플만 (예외 · 화이트가 같은 해시여도 악성 진단명을 옮겨 적지 않는다)
+    const key = (s.pool_kind ?? 'malware') === 'malware' ? (s.sha256 ?? s.md5) : '';
     return cols
       .map((c) =>
         escapeCell(c.key === DIAGNOSES_KEY ? (diagnosesMap?.[key] ?? '') : (c.get?.(s) ?? null)),

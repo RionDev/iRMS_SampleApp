@@ -36,8 +36,14 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 
 샘플 상세는 라우트 없이 검색 화면의 오버레이 `Drawer` 로 연다
 (`components/SampleDetailPanel.tsx`, admin 패턴) — 검색/페이지 상태가 유지된다.
-주소 `/sample/?hash=<MD5|SHA256>`(패턴 앱 상세 "샘플 앱에서 보기")로 들어오면 검색창에 넣어 검색하고, 결과가 1건이면 상세까지 연다.
+주소 `/sample/?hash=<MD5|SHA256>`(패턴 앱 상세 "샘플 앱에서 보기")로 들어오면 검색창에 넣어 검색하고, 결과가 1건이면(같은 해시가 예외 · 화이트에도 있으면 악성 한 줄) 상세까지 연다.
 값은 읽은 뒤 주소에서 지우고, 해시 형식이 아니면 무시한다 (`pages/SearchPage.tsx`).
+
+풀 (2026-12-17, 목업 sample-pools v2): 해시 검색 · 멀티 검색은 악성(Black · Gray) 말고 예외 · 화이트도 낸다(진단명 · 필터 · 기본 목록은 악성만).
+- 결과 표 맨 앞 "풀" 칸 꼬리표(`SampleTable` `PoolTag`). 줄 키 · 선택 키는 풀 + 풀 안 id(`utils/pool.ts` `sampleKey`) — 같은 md5 여러 줄의 선택 · 상세 · 다운로드가 섞이지 않는다
+- 상세 · 다운로드는 `SampleRef {hash, pool, id}` 로 정확히 그 줄(`?pool=&id=`). 묶음 다운로드는 `items` 로 풀을 골라 보낸다. 다운로드 가능은 BE `downloadable`
+- 상세 드로어: 예외 · 화이트는 있는 칸만(`PoolDetailBody`), 없는 정보는 "없음" 한 줄
+- 상세 아래 상자 `components/EvidencePatterns` — "이 샘플이 근거인 패턴"(악성: HDB · HSB · IHB · MDB · LDB 개수) / "이 샘플이 근거인 예외 키"(예외 · 화이트: IHB · MDB). 본문이 뜬 뒤 `GET /samples/{hash}/patterns` 를 따로 부른다. 종류를 누르면 `/pattern/?kind=<k>&sample=<md5>`, "전체 탭에서 보기" 는 `/pattern/?sample=<md5>` — 지금 탭 이동(`utils/goTo`). 패턴 앱 `view` 권한(`useFeatures('/pattern')`)이 있을 때만. 0개면 "이 샘플이 근거인 패턴 없음"(예외 · 화이트는 "예외 키 없음")
 
 ## 책임
 
@@ -77,14 +83,15 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 
 ## 사용 안내
 
-- `sample/search`(메뉴 단계에 데몬 관리 · 수집 제외 포함) · 통계 화면들 · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `sample/search@2`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림) · 통계 화면들 · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
 
 ## BE API 대응
 
 | 서비스 함수 | 엔드포인트 | 메서드 | BE 대응 |
 | --- | --- | --- | --- |
 | `getSamples` | `/api/sample/samples` | GET | sample-service 검색 |
-| `getSampleDetail` | `/api/sample/samples/{hash}` | GET | 상세 |
+| `getSampleDetail` | `/api/sample/samples/{hash}?pool=&id=` | GET | 상세 |
+| `getSamplePatterns` | `/api/sample/samples/{hash}/patterns?pool=&id=` | GET | 근거 패턴 · 예외 키 수 |
 | `multiSearch` | `/api/sample/samples/multi-search` | POST | 멀티 검색 |
 | `getFilterMeta` | `/api/sample/meta/filters` | GET | 필터 사전 |
 | `downloadSample` | `/api/sample/samples/{hash}/download` | GET | 단건 다운로드 |

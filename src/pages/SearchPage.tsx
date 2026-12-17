@@ -21,12 +21,14 @@ import {
   SAMPLE_SEARCHBAR_H,
   SampleSearchBar,
 } from '../components/SampleSearchBar';
-import { SampleTable, sampleKey, type SampleSelection } from '../components/SampleTable';
+import { SampleTable, type SampleSelection } from '../components/SampleTable';
+import { poolKind, sampleKey, sampleRef } from '../utils/pool';
 import { getFilterMeta, getSamples, multiSearch } from '../services/sampleService';
 import { detectHashType } from '../utils/hash';
 import type {
   FilterMeta,
   MultiSearchResult,
+  SampleRef,
   SampleSearchQuery,
   SampleSummary,
   SearchRequest,
@@ -52,14 +54,14 @@ const OVERHEAD =
 const TOOLBAR_H = 74;
 
 const SEARCH_GUIDE: GuideConfig = {
-  id: 'sample/search',
+  id: 'sample/search@2',
   steps: [
     { target: 'sidebar', title: '메뉴', body: '샘플 검색, 통계(유입 · 파일 타입 · 진단), 데몬 관리, 수집 제외(해시 · 라벨)를 오갑니다. 권한이 있는 메뉴만 보입니다. 왼쪽 위 버튼으로 메뉴를 접을 수 있습니다.' },
-    { target: 'sample-query', title: '검색창', body: '해시나 진단명을 넣고 Enter 를 누릅니다. 해시를 여러 개(줄바꿈·공백 구분, 최대 500개) 붙여 넣으면 한꺼번에 찾고, 못 찾은 해시는 따로 모아 보여 줍니다.' },
+    { target: 'sample-query', title: '검색창', body: '해시나 진단명을 넣고 Enter 를 누릅니다. 해시로 찾으면 악성(Black · Gray) 샘플과 함께 예외 · 화이트 샘플도 찾습니다(화이트는 MD5 로만). 해시를 여러 개(줄바꿈·공백 구분, 최대 500개) 붙여 넣으면 한꺼번에 찾고, 못 찾은 해시는 따로 모아 보여 줍니다. 진단명 검색과 필터는 악성 샘플만 봅니다.' },
     { target: 'sample-filter', title: '필터', body: '포맷·분류·벤더·태그·로케일, 진단율, 등록일을 골라 좁힙니다. 고르면 검색창에 label:trojan 같은 글자로 들어가므로 직접 써도 됩니다.' },
     { target: 'sample-help', title: '필터 문법', body: '쓸 수 있는 필터와 값 목록입니다. 값을 누르면 검색창에 바로 들어갑니다.' },
-    { target: 'sample-results', title: '검색 결과', body: '줄을 누르면 오른쪽에 상세(벤더별 진단명 등)가 열립니다. 태그를 누르면 그 태그로 다시 검색합니다. 왼쪽 체크박스로 고른 샘플은 페이지를 넘겨도 유지됩니다.' },
-    { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다. 고른 샘플 파일이 200개를 넘으면 등록일이 최신인 200개만 받습니다.' },
+    { target: 'sample-results', title: '검색 결과', body: '맨 앞 풀 칸이 Black · Gray · 예외 · 화이트를 알려 줍니다. 같은 MD5 가 여러 풀에 있으면 풀마다 한 줄입니다(예외 · 화이트는 진단 · 태그가 없어 -). 줄을 누르면 오른쪽에 상세가 열리고, 아래 "이 샘플이 근거인 패턴"(예외 · 화이트는 "근거인 예외 키")의 종류를 누르면 패턴 앱 그 탭으로 넘어갑니다(패턴 앱 권한이 있을 때, 뒤로 가기로 돌아옴). 태그를 누르면 그 태그로 다시 검색합니다. 왼쪽 체크박스로 고른 샘플은 페이지를 넘겨도 유지됩니다.' },
+    { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 예외 · 화이트 샘플도 같이 담깁니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다. 고른 샘플 파일이 200개를 넘으면 등록일이 최신인 200개만 받습니다.' },
   ],
 };
 
@@ -101,7 +103,8 @@ function SearchContent() {
   const [meta, setMeta] = useState<FilterMeta | null>(null);
   const [req, setReq] = useState<SearchRequest>({ mode: 'single', query: {} });
   // 상세는 페이지 이동 대신 오버레이 드로어 — 검색 결과/페이지 상태가 유지된다 (admin 패턴)
-  const [detailHash, setDetailHash] = useState<string | null>(null);
+  // 대상은 해시 + 풀 + 풀 안 id — 같은 md5 가 여러 풀(화이트 여러 행)이어도 누른 그 줄을 연다
+  const [detailRef, setDetailRef] = useState<SampleRef | null>(null);
   // 필터 패널 확장 시 검색바 블럭이 커지므로 테이블 overhead 를 보정한다
   const [barExpanded, setBarExpanded] = useState(false);
   // 태그 뱃지 클릭 → 검색바에 tag:값 주입 후 즉시 검색
@@ -128,7 +131,10 @@ function SearchContent() {
     (query: SampleSearchQuery, items: SampleSummary[]) => {
       if (!autoOpen || query.q?.toLowerCase() !== autoOpen) return;
       setAutoOpen(null);
-      if (items.length === 1) setDetailHash(sampleKey(items[0]));
+      // 1건이면 그 줄, 같은 해시가 예외 · 화이트에도 있으면 악성 한 줄(패턴의 근거 샘플은 악성)을 연다
+      const malware = items.filter((s) => poolKind(s) === 'malware');
+      const one = items.length === 1 ? items[0] : malware.length === 1 ? malware[0] : null;
+      if (one) setDetailRef(sampleRef(one));
     },
     [autoOpen],
   );
@@ -183,7 +189,7 @@ function SearchContent() {
           searched={searched}
           overhead={overhead}
           localeCodes={localeCodes}
-          onSelect={(s) => setDetailHash(sampleKey(s))}
+          onSelect={(s) => setDetailRef(sampleRef(s))}
           onTagClick={handleTagClick}
           onPageLoaded={handlePageLoaded}
         />
@@ -192,16 +198,17 @@ function SearchContent() {
           hashes={req.hashes}
           overhead={overhead}
           localeCodes={localeCodes}
-          onSelect={(s) => setDetailHash(sampleKey(s))}
+          onSelect={(s) => setDetailRef(sampleRef(s))}
           onTagClick={handleTagClick}
         />
       )}
-      <Drawer isOpen={detailHash !== null} onClose={() => setDetailHash(null)} width="min(1120px, 96vw)">
-        {detailHash && (
+      <Drawer isOpen={detailRef !== null} onClose={() => setDetailRef(null)} width="min(1120px, 96vw)">
+        {detailRef && (
           <SampleDetailPanel
-            hash={detailHash}
+            key={`${detailRef.pool}:${detailRef.id}`}
+            target={detailRef}
             vendorNames={(meta?.vendors ?? []).map((v) => v.name)}
-            onClose={() => setDetailHash(null)}
+            onClose={() => setDetailRef(null)}
           />
         )}
       </Drawer>

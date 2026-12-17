@@ -17,14 +17,16 @@ vi.mock('../components/SampleLayout', () => ({
   SampleLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('../components/SampleDetailPanel', () => ({
-  SampleDetailPanel: ({ hash }: { hash: string }) => <div data-testid="detail">{hash}</div>,
+  SampleDetailPanel: ({ target }: { target: { hash: string; pool: string; id: number } }) => (
+    <div data-testid="detail">{`${target.pool}:${target.id}:${target.hash}`}</div>
+  ),
 }));
 
 import { SearchPage } from './SearchPage';
 
 const MD5 = 'd4e35a0dfcad3fc54a11d885df349f9a';
 const SHA = '1890edb9ac96f29cc129b9d8a082325f0d6a0f897290ad4234f84f11f8bef4b4';
-const sample = (md5: string, sha256: string | null) => ({ md5, sha256, tags: [], labels: [] });
+const sample = (md5: string, sha256: string | null, pool_kind = 'malware', id = 1) => ({ id, md5, sha256, pool_kind, tags: [], labels: [] });
 const page = (items: unknown[]) => ({ items, next_cursor: null, has_more: false, total: items.length, snapshot_idx: 1 });
 
 function Where() {
@@ -70,5 +72,37 @@ describe('SearchPage ?hash= (패턴 앱 "샘플 앱에서 보기")', () => {
     await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^$/));
     expect(svc.getSamples.mock.calls.every((c) => !c[0].q)).toBe(true);
     expect(screen.queryByTestId('detail')).toBeNull();
+  });
+});
+
+describe('SearchPage 풀 (악성 · 예외 · 화이트)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    svc.getFilterMeta.mockReturnValue(new Promise(() => undefined));
+  });
+
+  it('?hash= with the same md5 in several pools opens the malware row', async () => {
+    svc.getSamples.mockResolvedValue(page([
+      { ...sample(MD5, SHA, 'malware', 80000001), pool: 'Black' },
+      { ...sample(MD5, SHA, 'exception', 24), pool: '예외' },
+      { ...sample(MD5, null, 'white', 2), pool: '화이트' },
+      { ...sample(MD5, null, 'white', 3), pool: '화이트' },
+    ]));
+    renderAt(`/?hash=${MD5}`);
+    expect(await screen.findByTestId('detail')).toHaveTextContent(`malware:80000001:${SHA}`);
+  });
+
+  it('shows a pool tag per row and opens exactly the clicked white row', async () => {
+    svc.getSamples.mockResolvedValue(page([
+      { ...sample(MD5, null, 'white', 2), pool: '화이트' },
+      { ...sample(MD5, null, 'white', 3), pool: '화이트' },
+      { ...sample(MD5, SHA, 'exception', 24), pool: '예외' },
+    ]));
+    renderAt('/');
+    const tags = await screen.findAllByText('화이트');
+    expect(tags).toHaveLength(2);
+    expect(screen.getByText('예외')).toBeInTheDocument();
+    screen.getAllByRole('row')[2].click();
+    expect(await screen.findByTestId('detail')).toHaveTextContent(`white:3:${MD5}`);
   });
 });

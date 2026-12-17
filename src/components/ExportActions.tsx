@@ -15,7 +15,7 @@ import {
 import { CSV_COLUMNS, CSV_GROUPS, needsDiagnoses, samplesToCsv } from '../utils/csv';
 import { keepNewest } from '../utils/download';
 import { formatSize, saveBlob } from '../utils/format';
-import { sampleKey } from './SampleTable';
+import { isDownloadable, poolKind, sampleHash, sampleRef } from '../utils/pool';
 
 /** "검색 전체" 내보내기 상한 (100건 페이지 반복 조회) */
 export const EXPORT_ALL_MAX = 5000;
@@ -45,8 +45,9 @@ interface ExportActionsProps {
 
 type Scope = 'selected' | 'list' | 'all';
 
+/** 받을 수 있는 줄 — 예외 · 화이트도 풀과 상관없이 같은 다운로드 권한으로 받는다 (BE downloadable) */
 function isStored(s: SampleSummary): boolean {
-  return s.storage_status === 'Stored';
+  return isDownloadable(s);
 }
 
 /** ESC 로 모달 닫기 (공통 Modal 은 배경 클릭만 지원) */
@@ -319,7 +320,9 @@ function CsvModal({ selected, listItems, listLabel, all, defaultScope, onClose }
       // 진단명 컬럼이 있으면 대상 해시로 벌크 조회 (목록엔 없는 데이터)
       let diagnosesMap: Record<string, string> | undefined;
       if (needsDiagnoses(keyList)) {
-        diagnosesMap = await getDiagnosesMap(items.map(sampleKey));
+        // 벤더 진단명은 악성 샘플에만 있다 (예외 · 화이트는 빈칸)
+        const hashes = items.filter((s) => poolKind(s) === 'malware').map(sampleHash);
+        diagnosesMap = hashes.length > 0 ? await getDiagnosesMap(hashes) : {};
       }
       const name = `${filename.trim() || 'samples'}.csv`;
       saveBlob(
@@ -522,13 +525,13 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
   const handleDownload = async () => {
     if (!canDownload || downloading || stored === null) return;
     if (stored.length === 0) {
-      window.alert('파일이 보관(Stored)된 샘플이 없어 다운로드할 항목이 없습니다.');
+      window.alert('파일이 보관된 샘플이 없어 다운로드할 항목이 없습니다.');
       return;
     }
     setDownloading(true);
     setNotice(null);
     try {
-      const blob = await batchDownload(stored.map(sampleKey));
+      const blob = await batchDownload(stored.map(sampleRef));
       saveBlob(blob, `${filename.trim() || 'samples'}.zip`);
       onClose();
     } catch (err) {

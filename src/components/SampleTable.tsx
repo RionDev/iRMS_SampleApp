@@ -3,18 +3,53 @@ import { BaseTable, type TableColumn } from '@common/components/BaseTable';
 import { useThemeStore } from '@common/stores/themeStore';
 import type { SampleSummary } from '../types/sample';
 import { detectionColor, flagEmoji, formatDate, formatSize } from '../utils/format';
+import { POOL_LABEL, poolKind, sampleKey } from '../utils/pool';
 import { CopyButton } from './CopyButton';
 import { TagBadge } from './TagBadge';
 
-/** 풀 표시 색 — 이름 기반 (Black/Gray 외 값은 텍스트 fallback) */
-const POOL_COLORS: Record<string, string> = {
-  black: '#18181b',
-  gray: '#9ca3af',
+export { sampleKey };
+
+/** 풀 꼬리표 색 (목업 ① — Black · Gray · 예외 · 화이트). [배경, 글자, 테두리] 라이트/다크 */
+const POOL_TONES: Record<string, { light: [string, string, string]; dark: [string, string, string] }> = {
+  black: { light: ['#18181b', '#ffffff', '#18181b'], dark: ['#27272a', '#f4f4f5', '#52525b'] },
+  gray: { light: ['#e5e7eb', '#374151', '#d1d5db'], dark: ['#374151', '#e5e7eb', '#4b5563'] },
+  exception: { light: ['#fff7ed', '#c2410c', '#fdba74'], dark: ['#431407', '#fdba74', '#9a3412'] },
+  white: { light: ['#ffffff', '#334155', '#cbd5e1'], dark: ['#0f172a', '#e2e8f0', '#475569'] },
 };
+
+/** 풀 꼬리표 — 악성은 BE 풀 이름(Black · Gray), 예외 · 화이트는 풀 종류로 */
+export function PoolTag({ sample }: { sample: Pick<SampleSummary, 'pool' | 'pool_kind'> }) {
+  const { theme, isDarkMode } = useThemeStore();
+  const kind = poolKind(sample);
+  const label = kind === 'malware' ? sample.pool : (sample.pool ?? POOL_LABEL[kind]);
+  if (!label) return <span style={{ color: theme.colors.textMuted }}>-</span>;
+  const tone = POOL_TONES[kind === 'malware' ? label.toLowerCase() : kind];
+  const [bg, fg, bd] = tone ? (isDarkMode ? tone.dark : tone.light) : [theme.colors.surfaceMuted, theme.colors.text, theme.colors.border];
+  return (
+    <span
+      data-pool={kind}
+      style={{
+        display: 'inline-block',
+        minWidth: '38px',
+        padding: '1px 7px',
+        borderRadius: theme.radius.sm,
+        fontSize: theme.fontSize.xs,
+        fontWeight: 700,
+        textAlign: 'center',
+        whiteSpace: 'nowrap',
+        background: bg,
+        color: fg,
+        border: `1px solid ${bd}`,
+      }}
+    >
+      {label}
+    </span>
+  );
+}
 
 /** 체크박스 선택 지원 (멀티 검색 배치 다운로드용) */
 export interface SampleSelection {
-  /** 선택 키: sha256 ?? md5 */
+  /** 선택 키: 풀 + 풀 안 id (sampleKey) — 같은 md5 가 여러 풀이어도 줄마다 따로 */
   selected: Set<string>;
   onToggle: (sample: SampleSummary) => void;
   onToggleAll: () => void;
@@ -29,10 +64,6 @@ interface SampleTableProps {
   localeCodes?: Map<string, string>;
   /** 태그 뱃지 클릭 → 해당 태그로 검색 */
   onTagClick?: (tag: string) => void;
-}
-
-export function sampleKey(sample: SampleSummary): string {
-  return sample.sha256 ?? sample.md5;
 }
 
 const MAX_VISIBLE_TAGS = 2;
@@ -67,6 +98,12 @@ export function SampleTable({
     }
 
     cols.push(
+      {
+        key: 'pool',
+        label: '풀',
+        cellStyle: { width: '56px' },
+        render: (s) => <PoolTag sample={s} />,
+      },
       {
         key: 'hash',
         label: 'MD5',
@@ -114,30 +151,6 @@ export function SampleTable({
             {s.detect_ratio === null ? '-' : `${s.detect_ratio}%`}
           </span>
         ),
-      },
-      {
-        key: 'pool',
-        label: '풀',
-        cellStyle: { width: '44px' },
-        render: (s) => {
-          if (!s.pool) return <span style={{ color: theme.colors.textMuted }}>-</span>;
-          const color = POOL_COLORS[s.pool.toLowerCase()];
-          if (!color) return s.pool;
-          return (
-            <span
-              title={s.pool}
-              style={{
-                display: 'inline-block',
-                width: '12px',
-                height: '12px',
-                borderRadius: '50%',
-                backgroundColor: color,
-                border: `1px solid ${theme.colors.border}`,
-                verticalAlign: 'middle',
-              }}
-            />
-          );
-        },
       },
       {
         key: 'locale',
@@ -226,7 +239,7 @@ export function SampleTable({
         items={items}
         columns={columns}
         onRowClick={onSelect}
-        rowKey={(s) => s.id}
+        rowKey={sampleKey}
       />
     </>
   );
