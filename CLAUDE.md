@@ -36,6 +36,8 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 
 샘플 상세는 라우트 없이 검색 화면의 오버레이 `Drawer` 로 연다
 (`components/SampleDetailPanel.tsx`, admin 패턴) — 검색/페이지 상태가 유지된다.
+주소 `/sample/?hash=<MD5|SHA256>`(패턴 앱 상세 "샘플 앱에서 보기")로 들어오면 검색창에 넣어 검색하고, 결과가 1건이면 상세까지 연다.
+값은 읽은 뒤 주소에서 지우고, 해시 형식이 아니면 무시한다 (`pages/SearchPage.tsx`).
 
 ## 책임
 

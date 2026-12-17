@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const svc = vi.hoisted(() => ({
+  getFilterMeta: vi.fn(),
+  getSamples: vi.fn(),
+  multiSearch: vi.fn(),
+}));
+vi.mock('../services/sampleService', () => svc);
+vi.mock('@common/hooks/useAuth', () => ({ useAppAccess: () => undefined }));
+vi.mock('@common/hooks/useFeatures', () => ({
+  useFeatures: () => ({ can: () => true, loaded: true, features: [] }),
+}));
+vi.mock('../components/SampleLayout', () => ({
+  SampleLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('../components/SampleDetailPanel', () => ({
+  SampleDetailPanel: ({ hash }: { hash: string }) => <div data-testid="detail">{hash}</div>,
+}));
+
+import { SearchPage } from './SearchPage';
+
+const MD5 = 'd4e35a0dfcad3fc54a11d885df349f9a';
+const SHA = '1890edb9ac96f29cc129b9d8a082325f0d6a0f897290ad4234f84f11f8bef4b4';
+const sample = (md5: string, sha256: string | null) => ({ md5, sha256, tags: [], labels: [] });
+const page = (items: unknown[]) => ({ items, next_cursor: null, has_more: false, total: items.length, snapshot_idx: 1 });
+
+function Where() {
+  return <span data-testid="search">{useLocation().search}</span>;
+}
+
+function renderAt(url: string) {
+  return render(
+    <MemoryRouter initialEntries={[url]}>
+      <SearchPage />
+      <Where />
+    </MemoryRouter>,
+  );
+}
+
+describe('SearchPage ?hash= (패턴 앱 "샘플 앱에서 보기")', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    svc.getFilterMeta.mockReturnValue(new Promise(() => undefined));
+    svc.getSamples.mockImplementation((q: { q?: string }) =>
+      Promise.resolve(q.q ? page([sample(MD5, SHA)]) : page([sample('a'.repeat(32), null), sample('b'.repeat(32), null)])),
+    );
+  });
+
+  it('searches the hash, opens the detail when exactly one, and clears the address', async () => {
+    renderAt(`/?hash=${MD5.toUpperCase()}`);
+    expect(await screen.findByTestId('detail')).toHaveTextContent(SHA);
+    expect(svc.getSamples).toHaveBeenCalledWith(expect.objectContaining({ q: MD5 }), undefined, undefined, expect.any(Number));
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^$/));
+  });
+
+  it('does not open the detail when nothing is found', async () => {
+    svc.getSamples.mockResolvedValue(page([]));
+    renderAt(`/?hash=${MD5}`);
+    await waitFor(() => expect(svc.getSamples).toHaveBeenCalledWith(expect.objectContaining({ q: MD5 }), undefined, undefined, expect.any(Number)));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('detail')).toBeNull();
+  });
+
+  it('ignores a malformed hash', async () => {
+    renderAt('/?hash=nothex');
+    await waitFor(() => expect(svc.getSamples).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent(/^$/));
+    expect(svc.getSamples.mock.calls.every((c) => !c[0].q)).toBe(true);
+    expect(screen.queryByTestId('detail')).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 import type { GuideConfig } from '@common/components/GuideTour';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
 import { TABLE_ROW_H, TABLE_THEAD_H } from '@common/components/BaseTable';
 import { Drawer } from '@common/components/Drawer';
@@ -23,6 +23,7 @@ import {
 } from '../components/SampleSearchBar';
 import { SampleTable, sampleKey, type SampleSelection } from '../components/SampleTable';
 import { getFilterMeta, getSamples, multiSearch } from '../services/sampleService';
+import { detectHashType } from '../utils/hash';
 import type {
   FilterMeta,
   MultiSearchResult,
@@ -108,6 +109,29 @@ function SearchContent() {
   const handleTagClick = useCallback((tag: string) => {
     setInject((prev) => ({ text: modifierToken('tag', tag), seq: (prev?.seq ?? 0) + 1 }));
   }, []);
+
+  // 주소 ?hash=<MD5|SHA256> (패턴 앱 "샘플 앱에서 보기") — 검색창에 넣어 검색하고, 1건이면 상세까지 연다.
+  // 값은 읽은 뒤 주소에서 지운다 (새로 고침 · 뒤로 가기로 다시 열리지 않게). 형식이 틀리면 무시.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [autoOpen, setAutoOpen] = useState<string | null>(null);
+  useEffect(() => {
+    const raw = searchParams.get('hash');
+    if (raw === null) return;
+    const hash = raw.trim().toLowerCase();
+    setSearchParams({}, { replace: true });
+    if (!detectHashType(hash)) return;
+    setAutoOpen(hash);
+    setInject((prev) => ({ text: hash, seq: (prev?.seq ?? 0) + 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const handlePageLoaded = useCallback(
+    (query: SampleSearchQuery, items: SampleSummary[]) => {
+      if (!autoOpen || query.q?.toLowerCase() !== autoOpen) return;
+      setAutoOpen(null);
+      if (items.length === 1) setDetailHash(sampleKey(items[0]));
+    },
+    [autoOpen],
+  );
   const overhead =
     OVERHEAD +
     TOOLBAR_H +
@@ -161,6 +185,7 @@ function SearchContent() {
           localeCodes={localeCodes}
           onSelect={(s) => setDetailHash(sampleKey(s))}
           onTagClick={handleTagClick}
+          onPageLoaded={handlePageLoaded}
         />
       ) : (
         <MultiResults
@@ -235,6 +260,7 @@ function SingleResults({
   localeCodes,
   onSelect,
   onTagClick,
+  onPageLoaded,
 }: {
   query: SampleSearchQuery;
   searched: boolean;
@@ -242,6 +268,8 @@ function SingleResults({
   localeCodes: Map<string, string>;
   onSelect: (sample: SampleSummary) => void;
   onTagClick: (tag: string) => void;
+  /** 한 페이지를 다 받았을 때 — 그 페이지의 조건과 줄 (주소 ?hash= 자동 상세용) */
+  onPageLoaded?: (query: SampleSearchQuery, items: SampleSummary[]) => void;
 }) {
   const { theme } = useThemeStore();
   const filterKey = JSON.stringify(query);
@@ -261,6 +289,14 @@ function SingleResults({
     size: pageSize,
     deps: [filterKey],
   });
+
+  // 요청이 끝난 순간(loading true → false)에만 알린다 — 조건이 막 바뀐 렌더에는 이전 조건의 줄이 남아 있다
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    if (wasLoading.current && !nav.loading && !nav.error) onPageLoaded?.(query, nav.items);
+    wasLoading.current = nav.loading;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.loading]);
 
   // 검색 조건이 바뀌면 이전 선택은 의미가 없다
   useEffect(() => {
