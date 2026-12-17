@@ -8,7 +8,6 @@ import type {
   MultiSearchResult,
   SampleDetail,
   SamplePatterns,
-  SampleRef,
   SampleSearchQuery,
   SampleSummary,
 } from '../../types/sample';
@@ -198,14 +197,8 @@ export async function batchDownload(hashes: string[]): Promise<Blob> {
   return new Blob([lines.join('\n')], { type: 'application/zip' });
 }
 
-/** 근거 패턴 수 — mock 은 악성만, 숫자는 고정 예시 */
-export async function getSamplePatterns(ref: SampleRef): Promise<SamplePatterns> {
+/** 근거 패턴 · 예외 키 수 — mock 은 고정 예시 */
+export async function getSamplePatterns(md5: string): Promise<SamplePatterns> {
   await delay(150);
-  const malware = ref.pool === 'malware';
-  return {
-    pool_kind: ref.pool, id: ref.id, md5: ref.hash.slice(0, 32),
-    hdb: malware ? 1 : null, hsb: malware ? 0 : null, ihb: malware ? 0 : null, mdb: malware ? 3 : null,
-    ldb: malware ? 1 : null, cluster_id: malware ? 50003300 : null,
-    except_ihb: malware ? null : 1, except_mdb: malware ? null : 2,
-  };
+  return { md5, hdb: 1, hsb: 0, ihb: 0, mdb: 3, ldb: 1, cluster_id: 50003300, except_ihb: 0, except_mdb: 2 };
 }

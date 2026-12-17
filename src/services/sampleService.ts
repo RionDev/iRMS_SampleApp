@@ -71,10 +71,10 @@ export async function getSampleDetail(ref: SampleRef): Promise<SampleDetail> {
   return res.data;
 }
 
-/** 이 샘플이 근거인 패턴 수(악성) · 근거 예외 키 수(예외 · 화이트) — 상세 본문이 뜬 뒤 따로 부른다 (예외 키는 0.5초쯤) */
-export async function getSamplePatterns(ref: SampleRef): Promise<SamplePatterns> {
-  if (USE_MOCK) return mock.getSamplePatterns(ref);
-  const res = await apiClient.get<SamplePatterns>(`/api/sample/samples/${ref.hash}/patterns`, { params: poolParams(ref) });
+/** 이 파일(MD5)이 근거인 패턴 수 · 예외 키 수 (풀 상관없이 MD5 전체) — 상세 본문이 뜬 뒤 따로 부른다 (예외 키는 0.5초쯤) */
+export async function getSamplePatterns(md5: string): Promise<SamplePatterns> {
+  if (USE_MOCK) return mock.getSamplePatterns(md5);
+  const res = await apiClient.get<SamplePatterns>(`/api/sample/samples/${md5}/patterns`);
   return res.data;
 }
 

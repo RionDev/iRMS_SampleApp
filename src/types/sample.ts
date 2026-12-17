@@ -55,19 +55,17 @@ export interface SampleRef {
   id: number;
 }
 
-/** GET /samples/{hash}/patterns — 악성: 근거 패턴 수, 예외 · 화이트: 근거 예외 키 수. 해당 없는 칸은 null */
+/** GET /samples/{hash}/patterns — 이 파일(MD5)이 근거인 패턴 수 · 예외 키 수. 풀을 가리지 않고 MD5 전체(패턴 앱 sample= 와 같은 범위) */
 export interface SamplePatterns {
-  pool_kind: PoolKind;
-  id: number;
   md5: string;
-  hdb: number | null;
-  hsb: number | null;
-  ihb: number | null;
-  mdb: number | null;
-  ldb: number | null;
+  hdb: number;
+  hsb: number;
+  ihb: number;
+  mdb: number;
+  ldb: number;
   cluster_id: number | null;
-  except_ihb: number | null;
-  except_mdb: number | null;
+  except_ihb: number;
+  except_mdb: number;
 }
 
 /** 파일 세부 타입 (전부 name 해석, 값 없으면 null) */

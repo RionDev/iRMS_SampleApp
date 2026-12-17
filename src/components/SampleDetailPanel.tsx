@@ -409,7 +409,7 @@ export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetail
       )}
 
       {/* 상세 아래 상자 — 본문이 뜬 뒤 따로 불러온다 (목업 ② · ③) */}
-      {!loading && detail && pattern.can(PATTERN_VIEW) && <EvidencePatterns target={target} />}
+      {!loading && detail && pattern.can(PATTERN_VIEW) && <EvidencePatterns md5={detail.md5} />}
     </div>
   );
 }

@@ -43,7 +43,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 - 결과 표 맨 앞 "풀" 칸 꼬리표(`SampleTable` `PoolTag`). 줄 키 · 선택 키는 풀 + 풀 안 id(`utils/pool.ts` `sampleKey`) — 같은 md5 여러 줄의 선택 · 상세 · 다운로드가 섞이지 않는다
 - 상세 · 다운로드는 `SampleRef {hash, pool, id}` 로 정확히 그 줄(`?pool=&id=`). 묶음 다운로드는 `items` 로 풀을 골라 보낸다. 다운로드 가능은 BE `downloadable`
 - 상세 드로어: 예외 · 화이트는 있는 칸만(`PoolDetailBody`), 없는 정보는 "없음" 한 줄
-- 상세 아래 상자 `components/EvidencePatterns` — "이 샘플이 근거인 패턴"(악성: HDB · HSB · IHB · MDB · LDB 개수) / "이 샘플이 근거인 예외 키"(예외 · 화이트: IHB · MDB). 본문이 뜬 뒤 `GET /samples/{hash}/patterns` 를 따로 부른다. 종류를 누르면 `/pattern/?kind=<k>&sample=<md5>`, "전체 탭에서 보기" 는 `/pattern/?sample=<md5>` — 지금 탭 이동(`utils/goTo`). 패턴 앱 `view` 권한(`useFeatures('/pattern')`)이 있을 때만. 0개면 "이 샘플이 근거인 패턴 없음"(예외 · 화이트는 "예외 키 없음")
+- 상세 아래 상자 `components/EvidencePatterns` — "이 파일(MD5)이 근거인 패턴 · 예외 키": 줄의 풀과 상관없이 그 MD5 전체(패턴 앱 `sample=<md5>` 와 같은 범위, 리뷰 반영 2026-12-17). 근거 패턴(HDB · HSB · IHB · MDB · LDB) 다음 근거 예외 키(IHB · MDB) 중 개수가 있는 것만. 본문이 뜬 뒤 `GET /samples/{md5}/patterns` 를 따로 부른다. 누르면 `/pattern/?kind=<k>&sample=<md5>`, "전체 탭에서 보기" 는 `/pattern/?sample=<md5>` — 지금 탭 이동(`utils/goTo`). 패턴 앱 `view` 권한(`useFeatures('/pattern')`)이 있을 때만. 0개면 "이 파일이 근거인 패턴 · 예외 키 없음"
 
 ## 책임
 
@@ -91,7 +91,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 | --- | --- | --- | --- |
 | `getSamples` | `/api/sample/samples` | GET | sample-service 검색 |
 | `getSampleDetail` | `/api/sample/samples/{hash}?pool=&id=` | GET | 상세 |
-| `getSamplePatterns` | `/api/sample/samples/{hash}/patterns?pool=&id=` | GET | 근거 패턴 · 예외 키 수 |
+| `getSamplePatterns` | `/api/sample/samples/{md5}/patterns` | GET | 근거 패턴 · 예외 키 수 (MD5 전체) |
 | `multiSearch` | `/api/sample/samples/multi-search` | POST | 멀티 검색 |
 | `getFilterMeta` | `/api/sample/meta/filters` | GET | 필터 사전 |
 | `downloadSample` | `/api/sample/samples/{hash}/download` | GET | 단건 다운로드 |
