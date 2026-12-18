@@ -17,6 +17,7 @@ export function TagCard({ view, style }: { view: View; style?: CSSProperties }) 
       fetchList={(v) => getTag(v, group, LIMIT)}
       fetchTrend={() => getTrend('tag', { group, limit: LIMIT })}
       deps={[group]}
+      csvLabel={group === 'cve' ? 'CVE' : '일반'}
       controls={
         <SegmentedToggle<TagGroup>
           options={[

@@ -6,7 +6,9 @@ import { useStat } from '../hooks/useStat';
 import { getFormat, getFormatCategory, getFormatSpectype, getTrend } from '../services/statsService';
 import type { ApiView, View } from '../types/stats';
 import { hBarOption } from '../utils/chartOptions';
+import { barSection } from '../utils/csvExport';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { ChartCard, ChartState } from './ChartCard';
 import { EChart, chartPalette } from './EChart';
 import type { ChartClickParams } from './EChart';
@@ -55,7 +57,7 @@ export function FormatDrillCard({ view, style }: { view: View; style?: CSSProper
   );
 
   return (
-    <ChartCard title="file_format 별 유입" controls={controls} style={style}>
+    <ChartCard title="file_format 별 유입" controls={controls} csvLabel={selected == null ? null : nameOf(selected)} style={style}>
       {crumb}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px' }}>
         {rising ? (
@@ -81,6 +83,7 @@ export function FormatDrillCard({ view, style }: { view: View; style?: CSSProper
 function FormatList({ view, onSelect, color }: { view: ApiView; onSelect: (id: number) => void; color: string }) {
   const { theme } = useThemeStore();
   const state = useStat(() => getFormat(view, 8), [view]);
+  useCardCsv(state.data, (d) => barSection(d.items, d.others, 'file_format'));
   const option = useMemo(() => (state.data ? hBarOption(theme, state.data.items, color, 120) : null), [state.data, theme, color]);
   const handleClick = useCallback(
     (p: ChartClickParams) => {
@@ -100,6 +103,8 @@ function FormatDetail({ formatId, view, color }: { formatId: number; view: ApiVi
   const { theme } = useThemeStore();
   const category = useStat(() => getFormatCategory(formatId, view), [formatId, view]);
   const spectype = useStat(() => getFormatSpectype(formatId, view, 10), [formatId, view]);
+  useCardCsv(category.data, (d) => barSection(d.items, d.others, 'file_category'));
+  useCardCsv(spectype.data, (d) => barSection(d.items, d.others, 'file_spectype'));
   const catOption = useMemo(() => (category.data ? hBarOption(theme, category.data.items, color, 120) : null), [category.data, theme, color]);
   const specOption = useMemo(() => (spectype.data ? hBarOption(theme, spectype.data.items, color, 120) : null), [spectype.data, theme, color]);
   const sub = (text: string) => <span style={{ fontSize: theme.fontSize.sm, fontWeight: 600, color: theme.colors.textMuted }}>{text}</span>;

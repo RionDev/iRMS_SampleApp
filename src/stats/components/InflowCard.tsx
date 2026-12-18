@@ -6,9 +6,11 @@ import { useStat } from '../hooks/useStat';
 import { getInflow, getInflowHeatmap, getInflowToday } from '../services/statsService';
 import type { InflowItem, View } from '../types/stats';
 import { heatmapOption, stackedBarOption, vBarOption } from '../utils/chartOptions';
+import { heatmapSection, inflowSection, labeledSection } from '../utils/csvExport';
 import { fillMonths } from '../utils/fillMonths';
 import { formatCount } from '../utils/format';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { BasisBadge, ChartCard } from './ChartCard';
 import { EChart } from './EChart';
 import { StatBody } from './StatBody';
@@ -39,6 +41,7 @@ export function InflowCard({ view, style }: { view: View; style?: CSSProperties 
 function TodayBody() {
   const { theme } = useThemeStore();
   const state = useStat(getInflowToday, []);
+  useCardCsv(state.data, (d) => labeledSection('시간', d.items.map((i) => `${i.hour}시`), d.items.map((i) => i.count)));
   const option = useMemo(
     () =>
       state.data
@@ -56,6 +59,7 @@ function TodayBody() {
 function DayBody() {
   const { theme } = useThemeStore();
   const state = useStat(() => getInflow('day'), []);
+  useCardCsv(state.data, (d) => inflowSection(d.items, '날짜'));
   const option = useMemo(
     () => (state.data ? stackedBarOption(theme, state.data.items.map((i) => i.date), poolSeries(theme, state.data.items), { horizontal: true }) : null),
     [state.data, theme],
@@ -84,6 +88,9 @@ function RangeBody({ view }: { view: 'week' | 'month' }) {
   );
   const heatOption = useMemo(() => (heat.data ? heatmapOption(theme, heat.data.cells) : null), [heat.data, theme]);
   const inflowEmpty = inflow.data ? inflow.data.items.every((i) => i.count === 0) : false;
+  useCardCsv(inflow.data, (d) => inflowSection(d.items, '날짜', '일별 유입'));
+  // 히트맵은 일별 유입이 있을 때만 그리므로 그때만 같이 받는다
+  useCardCsv(inflowEmpty ? null : heat.data, (d) => heatmapSection(d.cells, '요일 · 시간대별 유입'));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <StatBody state={inflow} height={H} isEmpty={(d) => d.items.every((i) => i.count === 0)}>
@@ -101,6 +108,7 @@ function RangeBody({ view }: { view: 'week' | 'month' }) {
 function TotalBody() {
   const { theme } = useThemeStore();
   const state = useStat(() => getInflow('total'), []);
+  useCardCsv(state.data, (d) => inflowSection(fillMonths(d.items), '월'));
   const option = useMemo(() => {
     if (!state.data) return null;
     const months = fillMonths(state.data.items);

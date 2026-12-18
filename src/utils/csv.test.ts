@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SampleSummary } from '../types/sample';
-import { samplesToCsv } from './csv';
+import { samplesToCsv, tableToCsv } from './csv';
 
 const SAMPLE: SampleSummary = {
   id: 1,
@@ -55,5 +55,13 @@ describe('samplesToCsv', () => {
     expect(header).toBe('MD5,벤더별 진단명');
     // 쉼표 포함 값이라 따옴표로 감싼다
     expect(row).toBe(`${'b'.repeat(32)},"AhnLab=Trojan,X;Kaspersky=Y"`);
+  });
+});
+
+describe('tableToCsv', () => {
+  it('BOM + 머리줄 + 행, 따옴표 · 쉼표 · 빈 값 처리', () => {
+    expect(tableToCsv(['이름', '건수'], [['say "hi", ok', 3], [null, 0]])).toBe(
+      '\uFEFF이름,건수\r\n"say ""hi"", ok",3\r\n,0\r\n',
+    );
   });
 });

@@ -4,8 +4,10 @@ import { useThemeStore } from '@common/stores/themeStore';
 import { useStat } from '../hooks/useStat';
 import type { ApiView, Distribution, Item, LocaleItem, TrendStats, View } from '../types/stats';
 import { hBarOption } from '../utils/chartOptions';
+import { barSection } from '../utils/csvExport';
 import { formatCount } from '../utils/format';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { ChartCard } from './ChartCard';
 import { EChart } from './EChart';
 import { StatBody } from './StatBody';
@@ -21,6 +23,8 @@ interface RankCardProps {
   /** 카드 안 선택기 값 — 바뀌면 다시 부른다 */
   deps?: unknown[];
   controls?: ReactNode;
+  /** CSV 파일 이름에 넣을 카드 안 선택 값 */
+  csvLabel?: string | null;
   color?: string;
   labelWidth?: number;
   height?: number;
@@ -30,9 +34,9 @@ interface RankCardProps {
 }
 
 /** TOP-N 수평 막대 7종 공통. 급상승 보기에서는 급상승/신규 등장 표 */
-export function RankCard({ title, view, fetchList, fetchTrend, deps = [], controls, color, labelWidth = 120, height = 320, style, override }: RankCardProps) {
+export function RankCard({ title, view, fetchList, fetchTrend, deps = [], controls, csvLabel, color, labelWidth = 120, height = 320, style, override }: RankCardProps) {
   return (
-    <ChartCard title={title} controls={controls} style={style}>
+    <ChartCard title={title} controls={controls} csvLabel={csvLabel} style={style}>
       {override ??
         (view === 'rising' ? (
           <TrendPanel fetchTrend={fetchTrend} deps={deps} height={height} />
@@ -55,6 +59,7 @@ interface ListBodyProps {
 function ListBody({ view, fetchList, deps, color, labelWidth, height }: ListBodyProps) {
   const { theme } = useThemeStore();
   const state = useStat(() => fetchList(view), [view, ...deps]);
+  useCardCsv(state.data, (d) => barSection(d.items, d.others));
   const option = useMemo(
     () => (state.data ? hBarOption(theme, state.data.items, color ?? theme.colors.primary, labelWidth) : null),
     [state.data, theme, color, labelWidth],

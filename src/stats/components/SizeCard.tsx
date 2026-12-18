@@ -5,7 +5,9 @@ import { useStat } from '../hooks/useStat';
 import { getSize } from '../services/statsService';
 import type { View } from '../types/stats';
 import { vBarOption } from '../utils/chartOptions';
+import { labeledSection } from '../utils/csvExport';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { BasisBadge, ChartCard } from './ChartCard';
 import { EChart, chartPalette } from './EChart';
 import { StatBody } from './StatBody';
@@ -17,6 +19,7 @@ export function SizeCard({ view, style }: { view: View; style?: CSSProperties })
   const { theme } = useThemeStore();
   const apiView = toApiView(view);
   const state = useStat(() => getSize(apiView), [apiView]);
+  useCardCsv(state.data, (d) => labeledSection('구간', d.items.map((i) => i.name), d.items.map((i) => i.count)));
   const option = useMemo(
     () => (state.data ? vBarOption(theme, state.data.items.map((i) => i.name), state.data.items.map((i) => i.count), chartPalette(theme)[2]) : null),
     [state.data, theme],

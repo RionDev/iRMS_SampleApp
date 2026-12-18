@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useThemeStore } from '@common/stores/themeStore';
 import { useStat } from '../hooks/useStat';
 import type { TrendItem, TrendStats } from '../types/stats';
+import { trendSection } from '../utils/csvExport';
 import { formatCount, formatGrowth } from '../utils/format';
+import { useCardCsv } from './CardCsv';
 import { SegmentedToggle } from './SegmentedToggle';
 import { StatBody } from './StatBody';
 
@@ -57,6 +59,9 @@ export function TrendPanel({ fetchTrend, deps, height, title }: TrendPanelProps)
   const { theme } = useThemeStore();
   const state = useStat(fetchTrend, deps);
   const [tab, setTab] = useState<Tab>('rising');
+  useCardCsv(state.data?.computed_date != null ? state.data : null, (d) =>
+    trendSection(tab === 'rising' ? d.rising : d.new, tab, title),
+  );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
       {title && <span style={{ fontSize: theme.fontSize.sm, fontWeight: 600, color: theme.colors.textMuted }}>{title}</span>}

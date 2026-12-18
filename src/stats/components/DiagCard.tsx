@@ -54,6 +54,7 @@ export function DiagCard({ view, style }: { view: View; style?: CSSProperties })
       color={theme.colors.danger}
       labelWidth={220}
       height={400}
+      csvLabel={effective == null ? '전체' : (list.find((v) => v.id === effective)?.name ?? String(effective))}
       style={style}
       override={override}
     />

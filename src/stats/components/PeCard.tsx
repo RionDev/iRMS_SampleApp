@@ -6,7 +6,9 @@ import { useStat } from '../hooks/useStat';
 import { getPe, getTrend } from '../services/statsService';
 import type { Item, View } from '../types/stats';
 import { hBarOption } from '../utils/chartOptions';
+import { barSection } from '../utils/csvExport';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { ChartCard, ChartState } from './ChartCard';
 import { EChart, chartPalette } from './EChart';
 import { StatBody } from './StatBody';
@@ -46,7 +48,12 @@ export function PeCard({ view, style }: { view: View; style?: CSSProperties }) {
   ) : undefined;
 
   return (
-    <ChartCard title="PE 세부 (file_category · file_spectype · file_overlay)" controls={controls} style={style}>
+    <ChartCard
+      title="PE 세부 (file_category · file_spectype · file_overlay)"
+      controls={controls}
+      csvLabel={rising ? PE_FORMATS.find((f) => f.id === format)?.name : null}
+      style={style}
+    >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px' }}>
         {rising
           ? PANELS.map((p) => (
@@ -63,6 +70,7 @@ function PeLists({ view }: { view: View }) {
   const apiView = toApiView(view);
   const state = useStat(() => getPe(apiView, 10), [apiView]);
   const palette = chartPalette(theme);
+  useCardCsv(state.data, (d) => PANELS.map((p) => barSection(d[p.key], 0, p.title)));
   const options = useMemo(
     () => (state.data ? PANELS.map((p, i) => hBarOption(theme, state.data![p.key] as Item[], palette[i], 100)) : null),
     // palette 는 theme 에서 파생

@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useThemeStore } from '@common/stores/themeStore';
+import { CardCsvProvider, CsvButton, StatsCsvContext, useCardCsvRegistry } from './CardCsv';
 
 interface ChartCardProps {
   title: string;
@@ -7,12 +9,20 @@ interface ChartCardProps {
   badge?: ReactNode;
   /** 우측 컨트롤 (기간 버튼, 벤더 셀렉트 등) */
   controls?: ReactNode;
+  /** CSV 파일 이름에 넣을 카드 안 선택 값 (예: 벤더 · 포맷 이름) */
+  csvLabel?: string | null;
   children: ReactNode;
   style?: CSSProperties;
 }
 
-export function ChartCard({ title, badge, controls, children, style }: ChartCardProps) {
+/**
+ * 통계 차트 · 표 카드. StatsLayout 이 CSV 권한을 주면 머리 맨 오른쪽에 "CSV" 버튼을 붙이고,
+ * 본문이 useCardCsv 로 올린 값을 받는다(KPI 는 KpiCard 라 없음).
+ */
+export function ChartCard({ title, badge, controls, csvLabel, children, style }: ChartCardProps) {
   const { theme } = useThemeStore();
+  const csvInfo = useContext(StatsCsvContext);
+  const csv = useCardCsvRegistry();
   return (
     <div
       style={{
@@ -41,9 +51,16 @@ export function ChartCard({ title, badge, controls, children, style }: ChartCard
           <span style={{ fontSize: theme.fontSize.base, fontWeight: 700, color: theme.colors.text }}>{title}</span>
           {badge}
         </span>
-        {controls}
+        {csvInfo ? (
+          <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {controls}
+            <CsvButton info={csvInfo} card={title} extra={csvLabel} ready={csv.ready} collect={csv.collect} />
+          </span>
+        ) : (
+          controls
+        )}
       </div>
-      {children}
+      {csvInfo ? <CardCsvProvider registry={csv.registry}>{children}</CardCsvProvider> : children}
     </div>
   );
 }

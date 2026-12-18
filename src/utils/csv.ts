@@ -53,6 +53,15 @@ function escapeCell(value: string | number | null): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/**
+ * 머리줄 + 행 → UTF-8 BOM 포함 CSV 문자열 (samplesToCsv 와 같은 이스케이프 · 줄바꿈).
+ * 통계 카드 CSV 처럼 샘플 목록이 아닌 표를 내보낼 때 쓴다.
+ */
+export function tableToCsv(header: string[], rows: (string | number | null)[][]): string {
+  const lines = [header, ...rows].map((r) => r.map(escapeCell).join(','));
+  return `﻿${lines.join('\r\n')}\r\n`;
+}
+
 /** CSV 내보내기에 진단명 컬럼이 포함되는지 (포함 시 벌크 조회 필요) */
 export function needsDiagnoses(keys: string[]): boolean {
   return keys.includes(DIAGNOSES_KEY);

@@ -5,7 +5,9 @@ import { useStat } from '../hooks/useStat';
 import { getRatio } from '../services/statsService';
 import type { View } from '../types/stats';
 import { vBarOption } from '../utils/chartOptions';
+import { labeledSection } from '../utils/csvExport';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { BasisBadge, ChartCard } from './ChartCard';
 import { EChart } from './EChart';
 import { StatBody } from './StatBody';
@@ -17,6 +19,7 @@ export function RatioCard({ view, style }: { view: View; style?: CSSProperties }
   const { theme } = useThemeStore();
   const apiView = toApiView(view);
   const state = useStat(() => getRatio(apiView), [apiView]);
+  useCardCsv(state.data, (d) => labeledSection('구간', d.buckets.map((b) => `${b.range}%`), d.buckets.map((b) => b.count)));
   const option = useMemo(
     () =>
       state.data

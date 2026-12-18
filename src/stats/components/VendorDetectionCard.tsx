@@ -6,6 +6,7 @@ import { getVendorDetection } from '../services/statsService';
 import type { View } from '../types/stats';
 import { stackedBarOption } from '../utils/chartOptions';
 import { toApiView } from '../utils/view';
+import { useCardCsv } from './CardCsv';
 import { BasisBadge, ChartCard } from './ChartCard';
 import { EChart } from './EChart';
 import { StatBody } from './StatBody';
@@ -17,6 +18,10 @@ export function VendorDetectionCard({ view, style }: { view: View; style?: CSSPr
   const { theme } = useThemeStore();
   const apiView = toApiView(view);
   const state = useStat(() => getVendorDetection(apiView), [apiView]);
+  useCardCsv(state.data, (d) => ({
+    columns: ['벤더', '탐지', '미탐', '유일'],
+    rows: d.items.map((i) => [i.name, i.detected, i.missed, i.sole]),
+  }));
   const option = useMemo(() => {
     if (!state.data) return null;
     const items = state.data.items;

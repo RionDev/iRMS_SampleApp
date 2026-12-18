@@ -23,6 +23,11 @@ const valueLabel = (theme: Theme) => ({
   formatter: ({ value }: { value: number }) => value.toLocaleString(),
 });
 
+/** 막대 항목 이름 — locale 은 "China (CN)" 처럼 전체 이름을 앞에 (툴팁 · CSV 공통) */
+export function barItemLabel(it: BarItem): string {
+  return it.full_name ? `${it.full_name} (${it.name})` : it.name;
+}
+
 /** TOP-N 수평 막대. 큰 값이 위(ECharts 는 아래→위라 오름차순 정렬). data 에 id 를 실어 클릭에 쓴다 */
 export function hBarOption(theme: Theme, items: BarItem[], color: string, labelWidth = 80): EChartsCoreOption {
   const sorted = [...items].sort((a, b) => a.count - b.count);
@@ -34,8 +39,7 @@ export function hBarOption(theme: Theme, items: BarItem[], color: string, labelW
         const p = Array.isArray(ps) ? ps[0] : ps;
         const it = sorted[p.dataIndex];
         if (!it) return '';
-        const label = it.full_name ? `${it.full_name} (${it.name})` : it.name;
-        return `${label}<br/>${it.count.toLocaleString()}`;
+        return `${barItemLabel(it)}<br/>${it.count.toLocaleString()}`;
       },
     },
     grid: { left: labelWidth + 16, right: 56, top: 8, bottom: 24 },
@@ -114,7 +118,7 @@ export function stackedBarOption(
   };
 }
 
-const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+export const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 /** 요일(월=0) × 시(0..23) 히트맵 */
 export function heatmapOption(theme: Theme, cells: number[][]): EChartsCoreOption {

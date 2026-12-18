@@ -4,6 +4,7 @@
 멀티 해시 검색, 단건/배치 다운로드를 제공한다.
 BE 는 sample-service (`/api/sample/*`).
 통계 화면은 `src/stats/` (사이드바 "통계" — 유입 · 파일 타입 · 진단, 경로 `/stats/*`). 구 통계 앱(`/statistics`)을 흡수했다(옛 주소 넘김은 두지 않음). 권한은 `/sample` 의 `stats` 기능(BE stats_service `features.py`), API 는 BE `stats/*`.
+통계 카드 CSV(2026-12-18, 목업 sample-round2 ⑤): 차트 · 표 카드(`ChartCard`) 머리 맨 오른쪽 "CSV" 글자 버튼, KPI 카드에는 없음. `stats` · `export_csv` 둘 다 있을 때만(`StatsLayout` 이 `StatsCsvContext` 로 내림). 카드 본문은 `useCardCsv(데이터, 행 만들기)` 만 부르고(`components/CardCsv.tsx`, 행 만들기는 `utils/csvExport.ts`) 이미 받은 응답으로 만든다 — BE 호출 없음. 직렬화는 `utils/csv.ts` `tableToCsv`(BOM), 파일 이름 `<페이지>_<카드>_<고른 값>_<보기>_<날짜>.csv`
 데몬 관리(`/daemons`, `pages/DaemonsPage`)와 수집 제외(`/exclude/:table`, `pages/ExcludePage`)는 2026-12-15 패턴 앱 · 위협정보 앱에서 화면 · 동작 · 문구 그대로 옮겼다(API 만 `/api/sample/*`).
 - 데몬 관리: photon-db `policy_daemon` 의 250 데몬 3개(NpClusmal · NpRegiMal · NpSigExt) 카드 · 키별 입력 · 되돌리기 · 저장(확인 창). BE 가 주는 키 명세로 칸을 그리고 `utils/policy.ts` 로 먼저 검사한다(정본은 BE `policy_spec.py`, 실제로 막는 건 BE 400 · 409). 156 배포 데몬 3개는 업데이트 앱
 - 수집 제외: 사이드바 "수집 제외" 묶음 — `수집 제외 해시`(policy_sample_exclude_hash) · `수집 제외 라벨`(policy_sample_exclude_label). 칸 정의는 BE `GET /tables/meta`, 그리기 · 입력 검사는 `utils/row.ts`(위협정보 앱과 같음). 메뉴 순서 · 이름은 `src/excludeTables.ts`
@@ -83,7 +84,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 
 ## 사용 안내
 
-- `sample/search@2`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림) · 통계 화면들 · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `sample/search@2`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림) · 통계 화면들(`sample/stats@2` — CSV 받기 단계를 더해 올림) · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
 
 ## BE API 대응
 
