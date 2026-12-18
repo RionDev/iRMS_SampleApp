@@ -42,6 +42,13 @@ const excludeIcon = icon(
     <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
   </>,
 );
+const registerIcon = icon(
+  <>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" y1="3" x2="12" y2="15" />
+  </>,
+);
 
 /** 샘플 검색 하위 메뉴 — 화면 제목도 이 이름 */
 export const SEARCH_PAGES = [
@@ -54,12 +61,14 @@ interface NavOptions {
   canStats: boolean;
   canDaemon: boolean;
   canExclude: boolean;
+  /** 샘플 등록 메뉴 (register) */
+  canRegister?: boolean;
   /** 통계 보기(기간) — 통계 메뉴에 쿼리로 붙여 페이지를 옮겨도 기간이 유지된다 */
   view: View;
 }
 
 /** 샘플 앱 사이드바 — 권한 없는 메뉴는 숨긴다 (실제 차단은 BE) */
-export function navItems({ canSearch, canStats, canDaemon, canExclude, view }: NavOptions): SidebarItem[] {
+export function navItems({ canSearch, canStats, canDaemon, canExclude, canRegister = false, view }: NavOptions): SidebarItem[] {
   const items: SidebarItem[] = [];
   if (canSearch) {
     // 샘플 검색 묶음 — Photon(지금 검색 화면, 주소 / 그대로 — 패턴 앱 링크 · 즐겨찾기) · Tachyon(/tachyon). 패턴 앱 "패턴 검색" 과 같은 모양
@@ -69,6 +78,7 @@ export function navItems({ canSearch, canStats, canDaemon, canExclude, view }: N
       children: SEARCH_PAGES.map((p) => ({ label: p.label, to: p.path })),
     });
   }
+  if (canRegister) items.push({ label: '샘플 등록', to: '/register', icon: registerIcon });
   if (canStats) {
     const q = `?view=${view}`;
     items.push({

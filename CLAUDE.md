@@ -54,6 +54,12 @@ Tachyon 샘플 검색 (2026-12-18, 목업 sample-round2 ② — 시간 초과 �
 - 408 too_slow(· 504 · 클라이언트 시간 초과 65초) → 표 위 띠 "조건이 넓어 50초 안에 끝나지 않았습니다. 조건을 좁혀 주세요.", 429 busy → "지금 검색이 몰려 있습니다. 잠시 뒤 다시 시도해 주세요." (패턴 앱 Tachyon 과 같은 처리). 422 는 BE 문구 그대로
 - 칸: id · MD5(복사) · 진단명 · 타사 진단명(벤더) · 상태 · Locale · 등록일 · 크기 · 연결 패턴(종류 · 진단명 · 패턴 상태, 2개 + "+n") · 받기(`/api/sample/tachyon/{id}/download`, `<md5>.zip`, 실패는 `DOWNLOAD_ERROR_LABEL` 로 표 위 띠). 줄 누르기 · 상세 · 선택 · CSV 는 없음(목업 범위)
 
+샘플 등록 · 타입 다시 판정 (2026-12-18, 목업 sample-round2 ③ ④). API 는 pattern-service(`/api/pattern/...`, phtracy · 업로드 · 저장소가 그쪽)지만 권한은 이 앱의 `register` · `reclassify`(BE sample_service `features.py`).
+- 샘플 등록(`/register`, `pages/RegisterPage`, 사이드바 "샘플 등록"): 1 파일(끌어 놓기 여러 개) → 2 풀(Black · Gray · 화이트)과 옵션 → "올려서 미리보기"(`POST /jobs/sample-register`, multipart `files` + `root`) → 3 미리보기(`GET /jobs/{id}/sample-register` 를 progress.done == total 까지 1초마다, `hooks/useRegisterJob`) → "등록 (n)"(`POST .../apply` {pool, files}) → 4 결과(성공 · 그대로 · 건너뜀 · 실패 + detail). 409 · 422 는 BE 문구(`utils/error.ts`)
+- 미리보기 칩은 고른 풀 + `current` 로 계산(`utils/register.ts` `chipFor`, 목업 처리 규칙 표). 화이트로 올렸는데 이미 Black · Gray 면 "이미 Black — 그대로"(BE 가 그대로 둔다, 사용자 결정). 등록 수는 새로 등록 · 승격만, 보내는 파일은 추출이 끝난 전부. 파일 타입 칸은 type id 를 `/meta/filters` 이름으로(`utils/typeNames.ts`, 없으면 숫자)
+- "Black + 시그니처 추출" · "화이트 + 키 추출해서 예외" 는 여기서 하지 않는다 — `root=true` 로 올리고, 결과 아래 "패턴 앱에서 이어서 하기"(`/pattern/tools/extract?job=<job_id>`, 지금 탭). 패턴 앱 `except` 또는 `register` 권한이 있을 때만
+- 타입 다시 판정(`components/ReclassifyDialog`): 상세 "파일 타입 상세"(악성) · "파일 타입"(예외) 옆 버튼, 파일이 없으면(`downloadable` false) 끄고 툴팁. 검색 결과 동작 줄 "타입 다시 판정 (n)" — 고른 줄 중 악성 · 예외만, 최대 100. 미리보기(`POST /sample-reclassify/preview`)는 5개씩 차례로(게이트웨이 60초, 진행 n/N), 한 줄이면 9칸 지금 | 새 값(바뀐 칸 노랑), 여러 줄이면 "바뀌는 칸 · 지금 → 새 값" 한 줄 + 바뀌는 줄만 미리 체크. reason 이 있으면 이유 문구 · 적용 못 함. 적용(`/sample-reclassify/apply`)은 한 번에, 성공하면 상세를 다시 읽는다
+
 ## 책임
 
 - `GET /api/sample/samples` 검색 목록 (cursor+snapshot_idx 페이지네이션)
@@ -87,12 +93,12 @@ Tachyon 샘플 검색 (2026-12-18, 목업 sample-round2 ② — 시간 초과 �
 - 역할(`user.role === ...`)로 직접 분기하지 않는다 — 직위·팀 제한은 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 정한다
 - 기능 키는 `src/features.ts` 에 두고 BE 서비스 `src/features.py` 와 같은 값을 쓴다. 새 기능이면 BE 에 먼저 추가한다
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
-- 이 앱의 기능 키: `src/features.ts` (`search`·`export_csv`·`download`·`stats`, `daemon_view`(데몬 관리 메뉴 · 화면)·`daemon_edit`(입력 칸 · 되돌리기 · 저장)·`exclude_view`(수집 제외 메뉴 · 화면)·`exclude_edit`(추가 · 행 수정 · 삭제 · enable 체크))
+- 이 앱의 기능 키: `src/features.ts` (`search`·`export_csv`·`download`·`stats`, `daemon_view`(데몬 관리 메뉴 · 화면)·`daemon_edit`(입력 칸 · 되돌리기 · 저장)·`exclude_view`(수집 제외 메뉴 · 화면)·`exclude_edit`(추가 · 행 수정 · 삭제 · enable 체크)·`register`(샘플 등록 메뉴 · 화면)·`reclassify`(타입 다시 판정 버튼))
 - 사이드바는 권한 있는 메뉴만 보인다(`navigation.tsx`). `/` 에 들어왔는데 `search` 가 없으면 볼 수 있는 첫 메뉴로 보낸다(`firstMenuPath`)
 
 ## 사용 안내
 
-- `sample/search@3`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림, 2026-12-18 Photon · Tachyon 하위 메뉴로 올림) · `sample/tachyon`(메뉴 · 조건 · 검색어 · 결과 · 받기) · 통계 화면들(`sample/stats@2` — CSV 받기 단계를 더해 올림) · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `sample/search@3`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림, 2026-12-18 Photon · Tachyon 하위 메뉴로 올림) · `sample/tachyon`(메뉴 · 조건 · 검색어 · 결과 · 받기) · 통계 화면들(`sample/stats@2` — CSV 받기 단계를 더해 올림) · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행) · `sample/register`(파일 · 풀 · 미리보기 · 등록 · 결과) · 검색 화면 `sample-reclassify-many` 단계(타입 다시 판정). 화면에 기능을 더하면 안내 단계도 같이 고친다
 
 ## BE API 대응
 
@@ -110,6 +116,8 @@ Tachyon 샘플 검색 (2026-12-18, 목업 sample-round2 ② — 시간 초과 �
 | `listDaemonPolicies` · `updateDaemonPolicies` | `/api/sample/daemon-policies` | GET · PUT | 데몬 정책 |
 | `getExcludeMeta` · `listRows` | `/api/sample/tables/meta` · `/api/sample/tables/{table}` | GET | 수집 제외 표 정의 · 행 |
 | `createRow` · `updateRow` · `deleteRow` | `/api/sample/policies/{table}[/{id}]` | POST · PUT · DELETE | 수집 제외 행 변경 |
+| `createRegisterJob` · `getRegisterJob` · `applyRegister` (`services/registerService.ts`) | `/api/pattern/jobs/sample-register` · `/jobs/{id}/sample-register` · `/apply` | POST · GET · POST | pattern-service 샘플 등록 (권한 `register`) |
+| `previewReclassify` · `applyReclassify` | `/api/pattern/sample-reclassify/preview` · `/apply` | POST | pattern-service 타입 다시 판정 (권한 `reclassify`) |
 
 계약 SoT: `iRMS_BE/docs/plan/vt-sample-service.md` (구현 후 Swagger).
 

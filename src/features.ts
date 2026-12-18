@@ -19,4 +19,8 @@ export const Feature = {
   EXCLUDE_VIEW: 'exclude_view',
   /** 수집 제외 행 추가 · 수정 · 삭제 (Lead~) */
   EXCLUDE_EDIT: 'exclude_edit',
+  /** 샘플 등록 메뉴 · 화면 — 파일을 올려 Black · Gray · 화이트로 등록 (API 는 pattern-service, 검사는 이 키) */
+  REGISTER: 'register',
+  /** 타입 다시 판정 버튼 — 상세 · 검색 결과 (API 는 pattern-service, 검사는 이 키) */
+  RECLASSIFY: 'reclassify',
 } as const;

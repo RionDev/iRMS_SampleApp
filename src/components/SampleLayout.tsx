@@ -28,6 +28,7 @@ export function SampleLayout({ title, guide, children }: SampleLayoutProps) {
     canStats,
     canDaemon: can(Feature.DAEMON_VIEW),
     canExclude: can(Feature.EXCLUDE_VIEW),
+    canRegister: can(Feature.REGISTER),
     view: parseView(params.get('view')),
   });
   return (

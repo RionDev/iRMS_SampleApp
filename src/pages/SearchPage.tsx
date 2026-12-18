@@ -15,6 +15,7 @@ import { useThemeStore } from '@common/stores/themeStore';
 import { CopyButton } from '../components/CopyButton';
 import { SampleLayout } from '../components/SampleLayout';
 import { EXPORT_ALL_MAX, ExportActions } from '../components/ExportActions';
+import { ReclassifyAction } from '../components/ReclassifyDialog';
 import { SampleDetailPanel } from '../components/SampleDetailPanel';
 import {
   SAMPLE_SEARCHBAR_EXPANDED_H,
@@ -62,6 +63,7 @@ const SEARCH_GUIDE: GuideConfig = {
     { target: 'sample-help', title: '필터 문법', body: '쓸 수 있는 필터와 값 목록입니다. 값을 누르면 검색창에 바로 들어갑니다.' },
     { target: 'sample-results', title: '검색 결과', body: '맨 앞 풀 칸이 Black · Gray · 예외 · 화이트를 알려 줍니다. 같은 MD5 가 여러 풀에 있으면 풀마다 한 줄입니다(예외 · 화이트는 진단 · 태그가 없어 -). 줄을 누르면 오른쪽에 상세가 열리고, 아래 "이 파일(MD5)이 근거인 패턴 · 예외 키"의 개수를 누르면 패턴 앱 그 탭으로 넘어갑니다(패턴 앱 권한이 있을 때, 뒤로 가기로 돌아옴). 태그를 누르면 그 태그로 다시 검색합니다. 왼쪽 체크박스로 고른 샘플은 페이지를 넘겨도 유지됩니다.' },
     { target: 'sample-export', title: '내보내기', body: '고른 샘플, 현재 페이지, 검색 전체를 CSV 로 받거나 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 예외 · 화이트 샘플도 같이 담깁니다. 검색 전체는 검색어나 필터를 넣었을 때만 고를 수 있습니다. 고른 샘플 파일이 200개를 넘으면 등록일이 최신인 200개만 받습니다.' },
+    { target: 'sample-reclassify-many', title: '타입 다시 판정', body: '고른 줄(악성 · 예외 풀, 최대 100개)의 파일 타입을 저장된 파일로 다시 판정합니다. 창에서 지금 값과 새 값을 비교하고, 바뀌는 줄만 체크되어 있어 적용을 눌러야 바뀝니다. 한 샘플은 상세 "파일 타입 상세" 옆 버튼으로도 합니다.' },
   ],
 };
 
@@ -361,12 +363,15 @@ function SingleResults({
           </span>{' '}
           건
         </span>
-        <ExportActions
-          selected={sel.items}
-          listItems={nav.items}
-          listLabel="현재 페이지"
-          all={searched ? { total: nav.total, fetchAll: fetchAllResults } : undefined}
-        />
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <ReclassifyAction selected={sel.items} />
+          <ExportActions
+            selected={sel.items}
+            listItems={nav.items}
+            listLabel="현재 페이지"
+            all={searched ? { total: nav.total, fetchAll: fetchAllResults } : undefined}
+          />
+        </div>
       </div>
       <SampleTable
         items={nav.items}
@@ -515,7 +520,10 @@ function MultiResults({
             <CopyButton text={unmatched.join('\n')} title="불일치 해시 전체 복사" />
           </span>
         )}
-        <ExportActions selected={sel.items} listItems={matched} listLabel="일치 전체" />
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <ReclassifyAction selected={sel.items} />
+          <ExportActions selected={sel.items} listItems={matched} listLabel="일치 전체" />
+        </div>
       </div>
 
       {/* 불일치 해시 목록 (펼침 시 — 페이지가 세로 스크롤될 수 있음) */}

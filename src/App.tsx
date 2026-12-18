@@ -7,6 +7,7 @@ import { useAuthStore } from '@common/stores/authStore';
 import { SampleLayout } from './components/SampleLayout';
 import { DaemonsPage } from './pages/DaemonsPage';
 import { ExcludePage } from './pages/ExcludePage';
+import { RegisterPage } from './pages/RegisterPage';
 import { SearchPage } from './pages/SearchPage';
 import { TachyonPage } from './pages/TachyonPage';
 import { DetectionPage, InflowPage, TypePage } from './stats/pages/lazy';
@@ -64,6 +65,8 @@ export function App() {
       <Route path="/daemons" element={<RequireAuth><DaemonsPage /></RequireAuth>} />
       <Route path="/exclude/:table" element={<RequireAuth><ExcludePage /></RequireAuth>} />
       <Route path="/exclude" element={<Navigate to="/exclude/policy_sample_exclude_hash" replace />} />
+      {/* 샘플 등록 — 2026-12-18 목업 sample-round2 ③ (API 는 pattern-service) */}
+      <Route path="/register" element={<RequireAuth><RegisterPage /></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -9,6 +9,7 @@ import { formatDate, formatSizeDetailed, saveBlob, storageStatusLabel } from '..
 import { POOL_LABEL } from '../utils/pool';
 import { CopyButton } from './CopyButton';
 import { EvidencePatterns } from './EvidencePatterns';
+import { ReclassifyButton } from './ReclassifyDialog';
 
 /** 패턴 앱 — "이 샘플이 근거인 패턴" 상자는 패턴 앱 보기 권한이 있을 때만 */
 const PATTERN_APP = '/pattern';
@@ -169,6 +170,13 @@ export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetail
     };
   }, [target]);
 
+  /** 타입 다시 판정 적용 뒤 — 로딩 표시 없이 상세만 다시 읽는다 */
+  const reload = () => {
+    getSampleDetail(target)
+      .then(setDetail)
+      .catch(() => undefined);
+  };
+
   // 전체 벤더(meta) + 진단명 있는 벤더 합집합 — 미진단 벤더도 노출한다
   const vendorRows = useMemo(() => {
     const diagByVendor = new Map(detail?.diagnoses.map((d) => [d.vendor, d.diagname]) ?? []);
@@ -244,7 +252,7 @@ export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetail
       {loading && <div style={centerStyle}>로딩 중...</div>}
       {!loading && notFound && <div style={centerStyle}>샘플을 찾을 수 없습니다.</div>}
 
-      {!loading && detail && target.pool !== 'malware' && <PoolDetailBody detail={detail} pool={target.pool} />}
+      {!loading && detail && target.pool !== 'malware' && <PoolDetailBody detail={detail} pool={target.pool} onReload={reload} />}
 
       {!loading && detail && target.pool === 'malware' && (
         <>
@@ -334,7 +342,12 @@ export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetail
               paddingTop: '16px',
             }}
           >
-            <SectionTitle>파일 타입 상세</SectionTitle>
+            <SectionTitle>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                파일 타입 상세
+                <ReclassifyButton target={{ pool_kind: 'malware', id: detail.id }} md5={detail.md5} downloadable={detail.downloadable} onApplied={reload} />
+              </span>
+            </SectionTitle>
             <div
               style={{
                 display: 'grid',
@@ -417,7 +430,7 @@ export function SampleDetailPanel({ target, vendorNames, onClose }: SampleDetail
 }
 
 /** 예외 · 화이트 상세 — 있는 칸만 (목업 ③). 진단 · 태그 · 라벨(화이트는 SHA256 · 등록일 · 파일 타입도) 은 "없음" */
-function PoolDetailBody({ detail, pool }: { detail: SampleDetail; pool: 'exception' | 'white' }) {
+function PoolDetailBody({ detail, pool, onReload }: { detail: SampleDetail; pool: 'exception' | 'white'; onReload: () => void }) {
   const { theme } = useThemeStore();
   const muted = { color: theme.colors.textMuted, fontSize: theme.fontSize.sm };
   const white = pool === 'white';
@@ -445,7 +458,12 @@ function PoolDetailBody({ detail, pool }: { detail: SampleDetail; pool: 'excepti
       </div>
       {!white && detail.type && (
         <div style={{ borderTop: `1px solid ${theme.colors.border}`, paddingTop: '12px', marginTop: '8px' }}>
-          <SectionTitle>파일 타입</SectionTitle>
+          <SectionTitle>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              파일 타입
+              <ReclassifyButton target={{ pool_kind: 'exception', id: detail.id }} md5={detail.md5} downloadable={detail.downloadable} onApplied={onReload} />
+            </span>
+          </SectionTitle>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
             <InfoRow label="포맷 / 분류">
               {detail.type.format ?? '-'} · {detail.type.category ?? '-'}
