@@ -87,3 +87,8 @@ export const LINKED_STATE = 1;
 export function tachyonRowKey(s: { id: number | null; patterns: { kind: string; id: number }[] }): string {
   return `${s.id ?? '-'}|${s.patterns.map((p) => `${p.kind}:${p.id}`).join(',')}`;
 }
+
+/** 표용 MD5 — 앞 12자리 + … (전체는 title · 복사) */
+export function shortMd5(md5: string): string {
+  return md5.length > 12 ? `${md5.slice(0, 12)}…` : md5;
+}

@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { BUSY, TOO_SLOW, countText, defaultRange, tErrorText, toApiParams, toQ } from './tachyon';
+import { BUSY, TOO_SLOW, countText, defaultRange, shortMd5, tErrorText, toApiParams, toQ } from './tachyon';
 
 const A = 'a'.repeat(32);
 const B = 'b'.repeat(32);
@@ -46,5 +46,9 @@ describe('tachyon 조건 · 문구', () => {
     expect(countText({ total: null, total_capped: false, snapshot_idx: 1 })).toBe('?');
     expect(countText({ total: 10000, total_capped: true, snapshot_idx: 1 })).toBe('10,000+');
     expect(countText({ total: 37, total_capped: false, snapshot_idx: 1 })).toBe('37');
+  });
+  it('short md5 for the table', () => {
+    expect(shortMd5(A)).toBe('aaaaaaaaaaaa…');
+    expect(shortMd5('abc')).toBe('abc');
   });
 });

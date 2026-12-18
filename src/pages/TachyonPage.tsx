@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
 import { BaseTable, type TableColumn } from '@common/components/BaseTable';
 import { Button } from '@common/components/Button';
@@ -33,6 +33,7 @@ import {
   LINKED_STATE,
   TOO_SLOW,
   countText,
+  shortMd5,
   defaultRange,
   tErrorText,
   tachyonRowKey,
@@ -104,21 +105,31 @@ function columns(
   download: { busy: number | null; onClick: (s: TachyonSample) => void } | null,
 ): TableColumn<TachyonSample>[] {
   const muted = (v: ReactNode = '-') => <span style={{ color: theme.colors.textMuted }}>{v}</span>;
+  // 1440px 화면에서 모든 칸이 보이게 — 긴 글자는 한 줄 말줄임 + title (전체)
+  const clip = (width: string): CSSProperties => ({ display: 'inline-block', maxWidth: width, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' });
   const ellipsis = (text: string, width: string, color?: string) => (
-    <span title={text} style={{ display: 'inline-block', maxWidth: width, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom', color }}>
+    <span title={text} style={{ ...clip(width), color }}>
       {text}
     </span>
   );
   const cols: TableColumn<TachyonSample>[] = [
-    { key: 'id', label: 'id', render: (s) => (s.id === null ? muted() : <span style={{ fontFamily: MONO, fontSize: theme.fontSize.sm }}>{s.id}</span>) },
+    {
+      key: 'id',
+      label: 'id',
+      cellStyle: { width: '72px' },
+      render: (s) => (s.id === null ? muted() : <span style={{ fontFamily: MONO, fontSize: theme.fontSize.xs }}>{s.id}</span>),
+    },
     {
       key: 'md5',
       label: 'MD5',
-      cellStyle: { textAlign: 'left' },
+      cellStyle: { textAlign: 'left', width: '140px' },
       render: (s) =>
         s.md5 ? (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ fontFamily: MONO, fontSize: theme.fontSize.sm, whiteSpace: 'nowrap' }}>{s.md5}</span>
+            {/* 앞 12자리 + … (마우스 올리면 전체, 복사는 전체) */}
+            <span title={s.md5} style={{ fontFamily: MONO, fontSize: theme.fontSize.sm, whiteSpace: 'nowrap' }}>
+              {shortMd5(s.md5)}
+            </span>
             <CopyButton text={s.md5} />
           </span>
         ) : (
@@ -129,7 +140,7 @@ function columns(
       key: 'diagname',
       label: '진단명',
       cellStyle: { textAlign: 'left' },
-      render: (s) => (s.diagname ? ellipsis(s.diagname, '240px', theme.colors.danger) : muted()),
+      render: (s) => (s.diagname ? ellipsis(s.diagname, '150px', theme.colors.danger) : muted()),
     },
     {
       key: 'third_name',
@@ -137,19 +148,20 @@ function columns(
       cellStyle: { textAlign: 'left' },
       render: (s) =>
         s.third_name ? (
-          <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '4px' }}>
-            {ellipsis(s.third_name, '220px')}
-            {s.third_vendor && <span style={{ color: theme.colors.textMuted, fontSize: theme.fontSize.xs, whiteSpace: 'nowrap' }}>({s.third_vendor})</span>}
+          <span title={s.third_vendor ? `${s.third_name} (${s.third_vendor})` : s.third_name} style={clip('150px')}>
+            {s.third_name}
+            {s.third_vendor && <span style={{ marginLeft: '4px', color: theme.colors.textMuted, fontSize: theme.fontSize.xs }}>({s.third_vendor})</span>}
           </span>
         ) : (
           muted()
         ),
     },
-    { key: 'state', label: '상태', render: (s) => <StateChip state={s.state} name={s.state_name} /> },
-    { key: 'locale', label: 'Locale', render: (s) => s.locale_name ?? muted(s.locale_idx ?? '-') },
+    { key: 'state', label: '상태', cellStyle: { width: '80px' }, render: (s) => <StateChip state={s.state} name={s.state_name} /> },
+    { key: 'locale', label: 'Locale', cellStyle: { width: '48px' }, render: (s) => s.locale_name ?? muted(s.locale_idx ?? '-') },
     {
       key: 'register_date',
       label: linked ? '패턴 등록일' : '등록일',
+      cellStyle: { width: '84px' },
       render: (s) => {
         const sampleDate = s.sample_register_date && s.sample_register_date !== s.register_date ? `샘플 등록일 ${s.sample_register_date}` : undefined;
         return <span title={sampleDate}>{s.register_date ?? muted()}</span>;
@@ -158,6 +170,7 @@ function columns(
     {
       key: 'file_size',
       label: '크기',
+      cellStyle: { width: '64px' },
       render: (s) => (s.file_size === null ? muted() : <span title={`${s.file_size.toLocaleString()} bytes`}>{formatSize(s.file_size)}</span>),
     },
     {
@@ -173,7 +186,7 @@ function columns(
         return (
           <span title={s.patterns.map(line).join('\n')} style={{ display: 'inline-flex', flexDirection: 'column', gap: '2px', fontSize: theme.fontSize.sm }}>
             {visible.map((p) => (
-              <span key={`${p.kind}-${p.id}`} style={{ whiteSpace: 'nowrap' }}>
+              <span key={`${p.kind}-${p.id}`} style={clip('170px')}>
                 <b>{T_KIND_LABEL[p.kind] ?? p.kind}</b> {p.diagname ?? '-'} <span style={{ color: theme.colors.textMuted }}>· {p.release_name}</span>
               </span>
             ))}
@@ -187,7 +200,7 @@ function columns(
     cols.push({
       key: 'download',
       label: '',
-      cellStyle: { width: '70px' },
+      cellStyle: { width: '56px' },
       render: (s) => (
         <span data-guide={s === first ? 'tachyon-download' : undefined}>
           <Button
@@ -316,7 +329,8 @@ function Results({ query, size }: { query: TachyonQuery; size: number }) {
           <span style={{ marginLeft: 'auto', fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>받은 파일은 암호 ZIP (비밀번호 infected)</span>
         )}
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="tachyon-sample-table" style={{ overflowX: 'auto' }}>
+        <style>{`.tachyon-sample-table th, .tachyon-sample-table td { padding-left: 6px !important; padding-right: 6px !important; }`}</style>
         <BaseTable
           items={nav.items}
           columns={columns(theme, nav.items[0], linked, canDownload ? { busy, onClick: download } : null)}

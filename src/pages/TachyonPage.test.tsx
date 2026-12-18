@@ -70,7 +70,7 @@ describe('Tachyon 샘플 검색', () => {
     await waitFor(() =>
       expect(svc.listTachyonSamples).toHaveBeenCalledWith({ q: undefined, state: undefined, locale: undefined, date_from: from, date_to: to }, undefined, undefined, 50),
     );
-    expect(await screen.findByText(MD5)).toBeInTheDocument();
+    expect(await screen.findByTitle(MD5)).toHaveTextContent(`${MD5.slice(0, 12)}…`);
     expect(screen.getAllByText('Trojan/W64.Agent.766976').length).toBeGreaterThan(0);
     expect(screen.getByText('(Kaspersky)')).toBeInTheDocument();
     expect(await screen.findByText('10,000+')).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe('Tachyon 샘플 검색', () => {
 
   it('sends conditions: state, locale, all dates, prefix-less hash, page size', async () => {
     renderPage();
-    await screen.findByText(MD5);
+    await screen.findByTitle(MD5);
     await screen.findByRole('option', { name: 'CN' });
     fireEvent.change(screen.getByLabelText('샘플 상태'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('Locale'), { target: { value: '3' } });
@@ -129,7 +129,7 @@ describe('Tachyon 샘플 검색', () => {
 
   it('downloads <md5>.zip, failure shows the reason', async () => {
     renderPage();
-    const tr = (await screen.findByText(MD5)).closest('tr')!;
+    const tr = (await screen.findByTitle(MD5)).closest('tr')!;
     fireEvent.click(within(tr).getByRole('button', { name: '받기' }));
     await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledWith(expect.any(Blob), `${MD5}.zip`));
     expect(svc.downloadTachyonSample).toHaveBeenCalledWith(495625505);
@@ -143,7 +143,7 @@ describe('Tachyon 샘플 검색', () => {
   it('no download button without the download feature, no search without the search feature', async () => {
     perms.keys = new Set(['search']);
     const { unmount } = renderPage();
-    await screen.findByText(MD5);
+    await screen.findByTitle(MD5);
     expect(screen.queryByRole('button', { name: '받기' })).toBeNull();
     unmount();
     perms.keys = new Set();
@@ -161,7 +161,7 @@ describe('Tachyon 샘플 검색', () => {
       diagname: 'Trojan/W64.Agent.1', patterns: [pat],
     };
     renderPage();
-    await screen.findByText(MD5);
+    await screen.findByTitle(MD5);
     await screen.findByRole('option', { name: '패턴연동' });
     // 같은 샘플이 패턴마다 한 줄 — 줄 키가 겹치지 않아야 한다
     svc.listTachyonSamples.mockResolvedValue(page([
@@ -175,7 +175,7 @@ describe('Tachyon 샘플 검색', () => {
     expect(await screen.findByText('근거 샘플 없음')).toBeInTheDocument();
     expect(screen.getByText('패턴 등록일 최신순')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: '패턴 등록일' })).toBeInTheDocument();
-    expect(screen.getAllByText(MD5)).toHaveLength(2);
+    expect(screen.getAllByTitle(MD5)).toHaveLength(2);
     const emptyRow = screen.getByText('근거 샘플 없음').closest('tr')!;
     expect(within(emptyRow).getByRole('button', { name: '받기' })).toBeDisabled();
     expect(svc.listTachyonSamples).toHaveBeenLastCalledWith(expect.objectContaining({ state: 1 }), undefined, undefined, 50);
