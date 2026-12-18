@@ -83,8 +83,14 @@ export function countText(c: TachyonSampleCount | 'failed' | null): string | nul
 /** 상태 1(패턴연동)은 NEO 처럼 패턴에서 출발 — 기간 · 정렬이 패턴 등록일 */
 export const LINKED_STATE = 1;
 
-/** 줄 키 — 상태 1 은 같은 샘플이 패턴마다 여러 줄, 근거 샘플이 없으면 id 가 null 이라 패턴까지 묶는다 */
-export function tachyonRowKey(s: { id: number | null; patterns: { kind: string; id: number }[] }): string {
+/** 화이트 줄인가 (hash: 검색 첫 쪽 끝에 붙는 isarc-db.white_sample 줄) */
+export function isWhiteRow(s: { pool_kind?: string }): boolean {
+  return s.pool_kind === 'white';
+}
+
+/** 줄 키 — 상태 1 은 같은 샘플이 패턴마다 여러 줄, 근거 샘플이 없으면 id 가 null 이라 패턴까지 묶는다. 화이트는 id 가 다른 표라 앞에 white: */
+export function tachyonRowKey(s: { pool_kind?: string; id: number | null; patterns: { kind: string; id: number }[] }): string {
+  if (isWhiteRow(s)) return `white:${s.id}`;
   return `${s.id ?? '-'}|${s.patterns.map((p) => `${p.kind}:${p.id}`).join(',')}`;
 }
 

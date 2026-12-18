@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { BUSY, TOO_SLOW, countText, defaultRange, shortMd5, tErrorText, toApiParams, toQ } from './tachyon';
+import { BUSY, TOO_SLOW, countText, defaultRange, isWhiteRow, shortMd5, tErrorText, tachyonRowKey, toApiParams, toQ } from './tachyon';
 
 const A = 'a'.repeat(32);
 const B = 'b'.repeat(32);
@@ -50,5 +50,17 @@ describe('tachyon 조건 · 문구', () => {
   it('short md5 for the table', () => {
     expect(shortMd5(A)).toBe('aaaaaaaaaaaa…');
     expect(shortMd5('abc')).toBe('abc');
+  });
+});
+
+describe('tachyon 줄 키 · 화이트 줄', () => {
+  it('white rows get their own key even with the same id as a tachyon row', () => {
+    const t = { pool_kind: 'tachyon', id: 7, patterns: [] };
+    const w = { pool_kind: 'white', id: 7, patterns: [] };
+    expect(isWhiteRow(w)).toBe(true);
+    expect(isWhiteRow(t)).toBe(false);
+    expect(isWhiteRow({})).toBe(false); // 예전 응답 = tachyon
+    expect(tachyonRowKey(w)).toBe('white:7');
+    expect(tachyonRowKey(t)).toBe('7|');
   });
 });

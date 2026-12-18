@@ -9,6 +9,7 @@ const svc = vi.hoisted(() => ({
   countTachyonSamples: vi.fn(),
   getTachyonMeta: vi.fn(),
   downloadTachyonSample: vi.fn(),
+  downloadSample: vi.fn(),
   extractErrorDetail: vi.fn(),
 }));
 vi.mock('../services/sampleService', () => svc);
@@ -61,6 +62,7 @@ beforeEach(() => {
   svc.listTachyonSamples.mockResolvedValue(page([row(495625505)], { has_more: true, next_cursor: 'c1' }));
   svc.countTachyonSamples.mockResolvedValue({ total: 10000, total_capped: true, snapshot_idx: 495793253 });
   svc.downloadTachyonSample.mockResolvedValue(new Blob(['zip']));
+  svc.downloadSample.mockResolvedValue(new Blob(['zip']));
 });
 
 describe('Tachyon 샘플 검색', () => {
@@ -151,6 +153,27 @@ describe('Tachyon 샘플 검색', () => {
     renderPage();
     expect(screen.getByText('샘플 검색 권한이 없습니다. 관리자에게 문의하세요.')).toBeInTheDocument();
     expect(svc.listTachyonSamples).not.toHaveBeenCalled();
+  });
+
+  it('hash search: white rows after tachyon rows get the 화이트 chip, blank cells, and download via the sample download (pool=white)', async () => {
+    const WMD5 = 'ab'.repeat(16);
+    const white = {
+      pool_kind: 'white', id: 77, md5: WMD5, file_size: 654, state: null, state_name: null, locale_idx: null, locale_name: null,
+      third_idx: null, third_vendor: null, third_name: null, binary_type: null, binary_type_name: null, register_date: null,
+      sample_register_date: null, diagname: null, patterns: [],
+    };
+    // 같은 id 의 tachyon 줄과 화이트 줄 — 키 · 받는 중 표시가 섞이지 않아야 한다
+    svc.listTachyonSamples.mockResolvedValue(page([row(77, { pool_kind: 'tachyon' }), white]));
+    renderPage();
+    const tr = (await screen.findByTitle(WMD5)).closest('tr')!;
+    expect(within(tr).getByText('화이트')).toHaveAttribute('data-pool', 'white');
+    expect(within(tr).getAllByText('—').length).toBeGreaterThanOrEqual(5);
+    expect(within(tr).queryByText('없음')).toBeNull();
+    expect(screen.getAllByText('화이트')).toHaveLength(1);
+    fireEvent.click(within(tr).getByRole('button', { name: '받기' }));
+    await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledWith(expect.any(Blob), `${WMD5}.zip`));
+    expect(svc.downloadSample).toHaveBeenCalledWith({ hash: WMD5, pool: 'white', id: 77 });
+    expect(svc.downloadTachyonSample).not.toHaveBeenCalled();
   });
 
   it('state 1 (pattern linked): pattern rows, a row without an evidence sample survives nulls and cannot be downloaded', async () => {

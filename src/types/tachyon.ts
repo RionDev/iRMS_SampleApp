@@ -1,5 +1,7 @@
 // tachyon 샘플 검색 (BE sample-service `GET /tachyon-samples` — isarc-db.malware_sample, 레거시 NEO Sample 화면 Malware 탭)
 
+export type TachyonPoolKind = 'tachyon' | 'white';
+
 /** 그 샘플이 근거인 tachyon 패턴 한 줄 */
 export interface TachyonSamplePattern {
   /** pe · p2e · p3e · ppe · script · binary */
@@ -19,7 +21,12 @@ export interface TachyonSamplePattern {
  * 근거 샘플이 없는 패턴 줄은 샘플 칸(id · md5 · file_size · state · locale · third …)이 null (BE dcde213)
  */
 export interface TachyonSample {
-  /** isarc-db.malware_sample id — 받기는 /api/sample/tachyon/{id}/download. null 이면 근거 샘플 없음 */
+  /**
+   * tachyon(isarc-db.malware_sample) | white(isarc-db.white_sample) — hash: 검색이고 상태 · Locale · 3rdname · diagname 조건이 없으면
+   * 첫 쪽 끝에 화이트 줄이 붙는다(id · md5 · file_size 만, 나머지 null · patterns []). 예전 응답 · mock 은 없음 = tachyon
+   */
+  pool_kind?: TachyonPoolKind;
+  /** tachyon 줄: malware_sample id — 받기는 /api/sample/tachyon/{id}/download. null 이면 근거 샘플 없음. 화이트 줄: id_white_sample */
   id: number | null;
   md5: string | null;
   file_size: number | null;

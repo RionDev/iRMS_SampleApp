@@ -15,9 +15,11 @@ import type { Theme } from '@common/styles/theme';
 import { CopyButton } from '../components/CopyButton';
 import { DOWNLOAD_ERROR_LABEL } from '../components/SampleDetailPanel';
 import { SampleLayout } from '../components/SampleLayout';
+import { PoolTag } from '../components/SampleTable';
 import { Feature, SAMPLE_APP } from '../features';
 import {
   countTachyonSamples,
+  downloadSample,
   downloadTachyonSample,
   extractErrorDetail,
   getTachyonMeta,
@@ -35,6 +37,7 @@ import {
   countText,
   shortMd5,
   defaultRange,
+  isWhiteRow,
   tErrorText,
   tachyonRowKey,
   toQ,
@@ -45,7 +48,7 @@ export const TACHYON_GUIDE: GuideConfig = {
   steps: [
     { target: 'sidebar', title: '메뉴', body: '샘플 검색 아래 Photon(악성 · 예외 · 화이트 샘플 검색)과 Tachyon(tachyon 샘플 검색)을 오갑니다. 권한이 있는 메뉴만 보입니다.' },
     { target: 'tachyon-filters', title: '조건', body: '샘플 상태, Locale, 조회 기간(샘플 등록일, 처음은 어제~오늘)으로 좁힙니다. 상태를 "패턴연동"으로 고르면 NEO 처럼 패턴에서 찾아 한 줄이 패턴 하나이고, 기간 · 정렬은 패턴 등록일입니다(근거 샘플이 없는 패턴은 샘플 칸이 비고 받기가 꺼집니다). "전체 날짜"를 켜면 기간 없이 찾지만 오래 걸릴 수 있습니다. 쪽 크기는 한 쪽에 보일 줄 수입니다.' },
-    { target: 'tachyon-query', title: '검색어', body: 'hash: 뒤에 MD5(여러 개는 ; 로), diagname: 뒤에 진단명 일부, 3rdname: 뒤에 타사 진단명 일부를 넣습니다. 접두 없이 넣으면 해시로 봅니다(공백 · 줄바꿈 · , 로 여러 개). 조건을 , 로 이어 함께 쓸 수 있습니다.' },
+    { target: 'tachyon-query', title: '검색어', body: 'hash: 뒤에 MD5(여러 개는 ; 로), diagname: 뒤에 진단명 일부, 3rdname: 뒤에 타사 진단명 일부를 넣습니다. 접두 없이 넣으면 해시로 봅니다(공백 · 줄바꿈 · , 로 여러 개). 조건을 , 로 이어 함께 쓸 수 있습니다. hash: 검색이면 화이트 샘플도 함께 나옵니다(상태 · Locale · 진단명 조건이 없을 때, 맨 뒤에 "화이트" 표시).' },
     { target: 'tachyon-results', title: '검색 결과', body: '등록일 최신순으로만 보여 줍니다. 건수는 따로 세어 1만 건을 넘으면 "약 10,000+" 로 보이고, 이전 · 다음으로 넘깁니다. 조건이 넓어 50초 안에 끝나지 않거나 검색이 몰리면 표 위에 알림이 뜹니다. 연결 패턴 칸은 이 샘플이 근거인 tachyon 패턴(종류 · 진단명 · 패턴 상태)입니다.' },
     { target: 'tachyon-download', title: '받기', body: '샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 저장소에 파일이 없거나 연결하지 못하면 표 위에 이유가 보입니다.' },
   ],
@@ -102,9 +105,11 @@ function columns(
   theme: Theme,
   first: TachyonSample | undefined,
   linked: boolean,
-  download: { busy: number | null; onClick: (s: TachyonSample) => void } | null,
+  download: { busy: string | null; onClick: (s: TachyonSample) => void } | null,
 ): TableColumn<TachyonSample>[] {
   const muted = (v: ReactNode = '-') => <span style={{ color: theme.colors.textMuted }}>{v}</span>;
+  // 화이트 줄은 md5 · 크기만 있다 — 빈 칸은 "—"
+  const blank = () => muted('—');
   // 1440px 화면에서 모든 칸이 보이게 — 긴 글자는 한 줄 말줄임 + title (전체)
   const clip = (width: string): CSSProperties => ({ display: 'inline-block', maxWidth: width, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' });
   const ellipsis = (text: string, width: string, color?: string) => (
@@ -140,7 +145,7 @@ function columns(
       key: 'diagname',
       label: '진단명',
       cellStyle: { textAlign: 'left' },
-      render: (s) => (s.diagname ? ellipsis(s.diagname, '150px', theme.colors.danger) : muted()),
+      render: (s) => (s.diagname ? ellipsis(s.diagname, '150px', theme.colors.danger) : isWhiteRow(s) ? blank() : muted()),
     },
     {
       key: 'third_name',
@@ -152,19 +157,32 @@ function columns(
             {s.third_name}
             {s.third_vendor && <span style={{ marginLeft: '4px', color: theme.colors.textMuted, fontSize: theme.fontSize.xs }}>({s.third_vendor})</span>}
           </span>
+        ) : isWhiteRow(s) ? (
+          blank()
         ) : (
           muted()
         ),
     },
-    { key: 'state', label: '상태', cellStyle: { width: '80px' }, render: (s) => <StateChip state={s.state} name={s.state_name} /> },
-    { key: 'locale', label: 'Locale', cellStyle: { width: '48px' }, render: (s) => s.locale_name ?? muted(s.locale_idx ?? '-') },
+    {
+      key: 'state',
+      label: '상태',
+      cellStyle: { width: '80px' },
+      // 화이트 줄은 상태 대신 Photon 목록과 같은 풀 꼬리표
+      render: (s) => (isWhiteRow(s) ? <PoolTag sample={{ pool: null, pool_kind: 'white' }} /> : <StateChip state={s.state} name={s.state_name} />),
+    },
+    {
+      key: 'locale',
+      label: 'Locale',
+      cellStyle: { width: '48px' },
+      render: (s) => s.locale_name ?? (isWhiteRow(s) ? blank() : muted(s.locale_idx ?? '-')),
+    },
     {
       key: 'register_date',
       label: linked ? '패턴 등록일' : '등록일',
       cellStyle: { width: '84px' },
       render: (s) => {
         const sampleDate = s.sample_register_date && s.sample_register_date !== s.register_date ? `샘플 등록일 ${s.sample_register_date}` : undefined;
-        return <span title={sampleDate}>{s.register_date ?? muted()}</span>;
+        return <span title={sampleDate}>{s.register_date ?? (isWhiteRow(s) ? blank() : muted())}</span>;
       },
     },
     {
@@ -178,7 +196,7 @@ function columns(
       label: '연결 패턴',
       cellStyle: { textAlign: 'left' },
       render: (s) => {
-        if (s.patterns.length === 0) return muted('없음');
+        if (s.patterns.length === 0) return isWhiteRow(s) ? blank() : muted('없음');
         const line = (p: TachyonSample['patterns'][number]) =>
           `${T_KIND_LABEL[p.kind] ?? p.kind} · ${p.diagname ?? '-'} · ${p.release_name}${p.exception_desc ? ` (예외 사유: ${p.exception_desc})` : ''}`;
         const visible = s.patterns.slice(0, MAX_PATTERNS);
@@ -214,7 +232,7 @@ function columns(
             }}
             style={{ padding: '4px 10px', fontSize: theme.fontSize.sm }}
           >
-            {s.id !== null && download.busy === s.id ? '받는 중…' : '받기'}
+            {s.id !== null && download.busy === tachyonRowKey(s) ? '받는 중…' : '받기'}
           </Button>
         </span>
       ),
@@ -284,14 +302,17 @@ function Results({ query, size }: { query: TachyonQuery; size: number }) {
   );
   const nav = usePagedNav<TachyonSample>({ fetcher, size });
 
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const download = async (s: TachyonSample) => {
     if (busy !== null || s.id === null) return;
-    setBusy(s.id);
+    setBusy(tachyonRowKey(s));
     setDownloadNote(null);
     try {
-      saveBlob(await downloadTachyonSample(s.id), `${s.md5 ?? s.id}.zip`);
+      // 화이트 줄은 Photon 화이트 줄과 같은 샘플 받기(pool=white + 풀 안 id)
+      const blob =
+        isWhiteRow(s) && s.md5 ? await downloadSample({ hash: s.md5, pool: 'white', id: s.id }) : await downloadTachyonSample(s.id);
+      saveBlob(blob, `${s.md5 ?? s.id}.zip`);
     } catch (e) {
       const detail = await extractErrorDetail(e);
       const reason =
