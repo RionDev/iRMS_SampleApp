@@ -43,6 +43,12 @@ const excludeIcon = icon(
   </>,
 );
 
+/** 샘플 검색 하위 메뉴 — 화면 제목도 이 이름 */
+export const SEARCH_PAGES = [
+  { path: '/', label: 'Photon' },
+  { path: '/tachyon', label: 'Tachyon' },
+] as const;
+
 interface NavOptions {
   canSearch: boolean;
   canStats: boolean;
@@ -55,7 +61,14 @@ interface NavOptions {
 /** 샘플 앱 사이드바 — 권한 없는 메뉴는 숨긴다 (실제 차단은 BE) */
 export function navItems({ canSearch, canStats, canDaemon, canExclude, view }: NavOptions): SidebarItem[] {
   const items: SidebarItem[] = [];
-  if (canSearch) items.push({ label: '샘플 검색', to: '/', icon: searchIcon });
+  if (canSearch) {
+    // 샘플 검색 묶음 — Photon(지금 검색 화면, 주소 / 그대로 — 패턴 앱 링크 · 즐겨찾기) · Tachyon(/tachyon). 패턴 앱 "패턴 검색" 과 같은 모양
+    items.push({
+      label: '샘플 검색',
+      icon: searchIcon,
+      children: SEARCH_PAGES.map((p) => ({ label: p.label, to: p.path })),
+    });
+  }
   if (canStats) {
     const q = `?view=${view}`;
     items.push({

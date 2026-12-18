@@ -8,6 +8,7 @@ import { SampleLayout } from './components/SampleLayout';
 import { DaemonsPage } from './pages/DaemonsPage';
 import { ExcludePage } from './pages/ExcludePage';
 import { SearchPage } from './pages/SearchPage';
+import { TachyonPage } from './pages/TachyonPage';
 import { DetectionPage, InflowPage, TypePage } from './stats/pages/lazy';
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
@@ -51,6 +52,8 @@ export function App() {
       <Route path="/" element={<RequireAuth><SearchPage /></RequireAuth>} />
       {/* 샘플 상세는 라우트 없이 검색 화면의 오버레이 드로어로 처리 (admin 패턴) */}
       {/* 멀티 검색은 검색바에 해시 목록을 붙여넣으면 메인 화면에서 처리 (구 /multi 경로 흡수) */}
+      {/* Tachyon 샘플 검색 — 사이드바 "샘플 검색" 아래 Photon(/) · Tachyon */}
+      <Route path="/tachyon" element={<RequireAuth><TachyonPage /></RequireAuth>} />
       <Route path="/multi" element={<Navigate to="/" replace />} />
       {/* 통계 — 구 통계 앱(/statistics)을 흡수 */}
       <Route path="/stats" element={<ToInflow />} />

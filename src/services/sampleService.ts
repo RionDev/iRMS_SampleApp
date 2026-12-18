@@ -12,6 +12,8 @@ import type {
   SampleSearchQuery,
   SampleSummary,
 } from '../types/sample';
+import type { TachyonQuery, TachyonSampleCount, TachyonSampleMeta, TachyonSamplePage } from '../types/tachyon';
+import { toApiParams as tachyonParams } from '../utils/tachyon';
 import * as mock from './mock/mockSampleService';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === '1';
@@ -151,6 +153,51 @@ export async function batchDownload(refs: SampleRef[]): Promise<{ blob: Blob; fa
     { responseType: 'blob', timeout: DOWNLOAD_TIMEOUT_MS },
   );
   return { blob: res.data, failed: parseFailedHeader(res.headers?.['x-download-failed']) };
+}
+
+/** tachyon 목록 · 건수 — 서버가 50초에서 끊는다(408 too_slow). 게이트웨이 60초보다 조금 길게 기다린다 */
+const TACHYON_TIMEOUT_MS = 65_000;
+
+/** tachyon 샘플 검색 (등록일 최신순 고정, cursor 쪽 넘김) — total 은 늘 null 이라 0 으로 바꿔 usePagedNav 에 준다. 건수는 countTachyonSamples */
+export async function listTachyonSamples(
+  query: TachyonQuery,
+  cursor?: string,
+  snapshotIdx?: number,
+  size: number = 50,
+): Promise<TachyonSamplePage> {
+  if (USE_MOCK) return mock.listTachyonSamples(query, cursor, snapshotIdx, size);
+  const res = await apiClient.get<TachyonSamplePage>('/api/sample/tachyon-samples', {
+    params: { ...tachyonParams(query), cursor, snapshot_idx: snapshotIdx, size },
+    timeout: TACHYON_TIMEOUT_MS,
+  });
+  return res.data;
+}
+
+/** tachyon 샘플 건수 (상한 10000 → total_capped, 시간 초과면 total null) — 목록 첫 쪽의 snapshot_idx 로 */
+export async function countTachyonSamples(query: TachyonQuery, snapshotIdx?: number): Promise<TachyonSampleCount> {
+  if (USE_MOCK) return mock.countTachyonSamples(query, snapshotIdx);
+  const res = await apiClient.get<TachyonSampleCount>('/api/sample/tachyon-samples/count', {
+    params: { ...tachyonParams(query), snapshot_idx: snapshotIdx },
+    timeout: TACHYON_TIMEOUT_MS,
+  });
+  return res.data;
+}
+
+/** tachyon 샘플 검색 선택지 — 샘플 상태 · Locale(빈 목록일 수 있음) */
+export async function getTachyonMeta(): Promise<TachyonSampleMeta> {
+  if (USE_MOCK) return mock.getTachyonMeta();
+  const res = await apiClient.get<TachyonSampleMeta>('/api/sample/tachyon-samples/meta');
+  return res.data;
+}
+
+/** tachyon 샘플 파일 ZIP (`<md5>.zip`, 같은 비밀번호) — 실패는 404 {"detail": "file_missing" | "fetch_failed" | "not_stored" | "not_found"} (extractErrorDetail) */
+export async function downloadTachyonSample(sampleId: number): Promise<Blob> {
+  if (USE_MOCK) return mock.downloadTachyonSample(sampleId);
+  const res = await apiClient.get<Blob>(`/api/sample/tachyon/${sampleId}/download`, {
+    responseType: 'blob',
+    timeout: DOWNLOAD_TIMEOUT_MS,
+  });
+  return res.data;
 }
 
 /**

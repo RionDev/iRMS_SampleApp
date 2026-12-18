@@ -66,6 +66,8 @@ export interface SamplePatterns {
   cluster_id: number | null;
   except_ihb: number;
   except_mdb: number;
+  /** 이 MD5 가 근거인 tachyon 패턴 수 {pe, p2e, p3e, script, binary, ppe} — 0 인 종류는 빠짐(없으면 {}), isarc-db 조회 실패면 null. 옛 BE 는 칸 없음 */
+  tachyon?: Record<string, number> | null;
 }
 
 /** 파일 세부 타입 (전부 name 해석, 값 없으면 null) */

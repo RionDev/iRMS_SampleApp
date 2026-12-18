@@ -54,9 +54,9 @@ const OVERHEAD =
 const TOOLBAR_H = 74;
 
 const SEARCH_GUIDE: GuideConfig = {
-  id: 'sample/search@2',
+  id: 'sample/search@3',
   steps: [
-    { target: 'sidebar', title: '메뉴', body: '샘플 검색, 통계(유입 · 파일 타입 · 진단), 데몬 관리, 수집 제외(해시 · 라벨)를 오갑니다. 권한이 있는 메뉴만 보입니다. 왼쪽 위 버튼으로 메뉴를 접을 수 있습니다.' },
+    { target: 'sidebar', title: '메뉴', body: '샘플 검색(Photon · Tachyon), 통계(유입 · 파일 타입 · 진단), 데몬 관리, 수집 제외(해시 · 라벨)를 오갑니다. 지금 화면은 Photon 샘플 검색입니다. 권한이 있는 메뉴만 보입니다. 왼쪽 위 버튼으로 메뉴를 접을 수 있습니다.' },
     { target: 'sample-query', title: '검색창', body: '해시나 진단명을 넣고 Enter 를 누릅니다. 해시로 찾으면 악성(Black · Gray) 샘플과 함께 예외 · 화이트 샘플도 찾습니다(화이트는 MD5 로만). 해시를 여러 개(줄바꿈·공백 구분, 최대 500개) 붙여 넣으면 한꺼번에 찾고, 못 찾은 해시는 따로 모아 보여 줍니다. 진단명 검색과 필터는 악성 샘플만 봅니다.' },
     { target: 'sample-filter', title: '필터', body: '포맷·분류·벤더·태그·로케일, 진단율, 등록일을 골라 좁힙니다. 고르면 검색창에 label:trojan 같은 글자로 들어가므로 직접 써도 됩니다.' },
     { target: 'sample-help', title: '필터 문법', body: '쓸 수 있는 필터와 값 목록입니다. 값을 누르면 검색창에 바로 들어갑니다.' },
@@ -72,7 +72,7 @@ export function SearchPage() {
 
   if (!featuresLoaded) {
     return (
-      <SampleLayout title="샘플 검색">
+      <SampleLayout title="Photon">
         <AppCenterMessage>권한 확인 중...</AppCenterMessage>
       </SampleLayout>
     );
@@ -90,7 +90,7 @@ export function SearchPage() {
     );
     if (first) return <Navigate to={first} replace />;
     return (
-      <SampleLayout title="샘플 검색">
+      <SampleLayout title="Photon">
         <AppCenterMessage>샘플 검색 권한이 없습니다. 관리자에게 문의하세요.</AppCenterMessage>
       </SampleLayout>
     );
@@ -176,7 +176,7 @@ function SearchContent() {
   );
 
   return (
-    <SampleLayout title="샘플 검색" guide={SEARCH_GUIDE}>
+    <SampleLayout title="Photon" guide={SEARCH_GUIDE}>
       <SampleSearchBar
         meta={meta}
         onSearch={setReq}

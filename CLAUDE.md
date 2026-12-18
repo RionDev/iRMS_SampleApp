@@ -45,6 +45,14 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 - 상세 · 다운로드는 `SampleRef {hash, pool, id}` 로 정확히 그 줄(`?pool=&id=`). 묶음 다운로드는 `items` 로 풀을 골라 보낸다. 다운로드 가능은 BE `downloadable`
 - 상세 드로어: 예외 · 화이트는 있는 칸만(`PoolDetailBody`), 없는 정보는 "없음" 한 줄
 - 상세 아래 상자 `components/EvidencePatterns` — "이 파일(MD5)이 근거인 패턴 · 예외 키": 줄의 풀과 상관없이 그 MD5 전체(패턴 앱 `sample=<md5>` 와 같은 범위, 리뷰 반영 2026-12-17). 근거 패턴(HDB · HSB · IHB · MDB · LDB) 다음 근거 예외 키(IHB · MDB) 중 개수가 있는 것만. 본문이 뜬 뒤 `GET /samples/{md5}/patterns` 를 따로 부른다. 누르면 `/pattern/?kind=<k>&sample=<md5>`, "전체 탭에서 보기" 는 `/pattern/?sample=<md5>` — 지금 탭 이동(`utils/goTo`). 패턴 앱 `view` 권한(`useFeatures('/pattern')`)이 있을 때만. 0개면 "이 파일이 근거인 패턴 · 예외 키 없음"
+  - Photon 다음 tachyon 종류별 수(2026-12-18, 응답 `tachyon: {pe, ppe, …}` 0 인 종류 빠짐) — 옅은 파랑 `T·PE 2` 버튼, 누르면 패턴 앱 Tachyon `/pattern/tachyon?kind=<k>&md5=<md5>`(패턴 앱 `readTFilters` 가 받는 쿼리). `tachyon: null`(isarc-db 조회 실패)이면 "tachyon 조회 실패" 작게. 목록 표에는 근거 패턴 칸을 넣지 않는다(사용자 결정)
+
+Tachyon 샘플 검색 (2026-12-18, 목업 sample-round2 ② — 시간 초과 문구만 50초): 사이드바 "샘플 검색" 이 묶음 — Photon(`/`, 지금 검색 화면 · 화면 제목 "Photon") · Tachyon(`/tachyon`, `pages/TachyonPage`). 권한은 `search`, 받기는 `download`.
+- 조건: 샘플 상태(`/tachyon-samples/meta` states, 전체 기본) · Locale(meta locales — 빈 목록이면 숨김) · 조회 기간(기본 어제~오늘, "전체 날짜" 체크) · 검색어(`hash:` · `diagname:` · `3rdname:`, 접두가 없으면 해시 목록으로 `hash:a;b` — `utils/tachyon.ts` `toQ`) · 쪽 크기(20 · 50 · 100). 정렬은 등록일 최신순 고정
+- 상태 1(패턴연동)은 BE 가 NEO 처럼 패턴에서 출발(한 줄 = 패턴 하나, 같은 샘플이 여러 줄) — 기간 라벨 · 날짜 칸 · 정렬 안내가 "패턴 등록일". 근거 샘플이 없는 패턴 줄은 샘플 칸이 null("근거 샘플 없음", 받기 꺼짐). 줄 키는 `tachyonRowKey`(샘플 id + 패턴들)
+- 목록을 먼저 그리고 건수는 `/count` 를 따로(첫 쪽에 다 들어오면 세지 않음) — 상한이면 "약 10,000+", 못 세면 "건수를 세지 못했습니다". 쪽 넘김은 `usePagedNav` 커서 이전 · 다음만. 검색마다 결과를 다시 마운트
+- 408 too_slow(· 504 · 클라이언트 시간 초과 65초) → 표 위 띠 "조건이 넓어 50초 안에 끝나지 않았습니다. 조건을 좁혀 주세요.", 429 busy → "지금 검색이 몰려 있습니다. 잠시 뒤 다시 시도해 주세요." (패턴 앱 Tachyon 과 같은 처리). 422 는 BE 문구 그대로
+- 칸: id · MD5(복사) · 진단명 · 타사 진단명(벤더) · 상태 · Locale · 등록일 · 크기 · 연결 패턴(종류 · 진단명 · 패턴 상태, 2개 + "+n") · 받기(`/api/sample/tachyon/{id}/download`, `<md5>.zip`, 실패는 `DOWNLOAD_ERROR_LABEL` 로 표 위 띠). 줄 누르기 · 상세 · 선택 · CSV 는 없음(목업 범위)
 
 ## 책임
 
@@ -84,7 +92,7 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 
 ## 사용 안내
 
-- `sample/search@2`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림) · 통계 화면들(`sample/stats@2` — CSV 받기 단계를 더해 올림) · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `sample/search@3`(메뉴 단계에 데몬 관리 · 수집 제외 포함, 2026-12-17 풀 칸 · 근거 패턴 상자 설명을 넣어 올림, 2026-12-18 Photon · Tachyon 하위 메뉴로 올림) · `sample/tachyon`(메뉴 · 조건 · 검색어 · 결과 · 받기) · 통계 화면들(`sample/stats@2` — CSV 받기 단계를 더해 올림) · `sample/daemons`(패턴 앱 pattern/daemons 단계 그대로) · `sample/exclude`(위협정보 정책 · 룰셋 표 화면 안내 그대로 — 표 · 찾기 · 행). 화면에 기능을 더하면 안내 단계도 같이 고친다
 
 ## BE API 대응
 
@@ -92,7 +100,9 @@ select 2행 + 진단율/등록일 행을 펼치고, 선택 시 검색어에 `key
 | --- | --- | --- | --- |
 | `getSamples` | `/api/sample/samples` | GET | sample-service 검색 |
 | `getSampleDetail` | `/api/sample/samples/{hash}?pool=&id=` | GET | 상세 |
-| `getSamplePatterns` | `/api/sample/samples/{md5}/patterns` | GET | 근거 패턴 · 예외 키 수 (MD5 전체) |
+| `getSamplePatterns` | `/api/sample/samples/{md5}/patterns` | GET | 근거 패턴 · 예외 키 수 (MD5 전체) + tachyon 종류별 수 |
+| `listTachyonSamples` · `countTachyonSamples` · `getTachyonMeta` | `/api/sample/tachyon-samples` · `/count` · `/meta` | GET | tachyon 샘플 검색 (408 too_slow · 429 busy) |
+| `downloadTachyonSample` | `/api/sample/tachyon/{id}/download` | GET | tachyon 샘플 받기 |
 | `multiSearch` | `/api/sample/samples/multi-search` | POST | 멀티 검색 |
 | `getFilterMeta` | `/api/sample/meta/filters` | GET | 필터 사전 |
 | `downloadSample` | `/api/sample/samples/{hash}/download` | GET | 단건 다운로드 |
