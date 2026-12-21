@@ -3,7 +3,7 @@
 
 import { createContext, useContext, useEffect, useId, useMemo, useReducer, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { useThemeStore } from '@common/stores/themeStore';
+import { Button } from '@common/components/Button';
 import type { View } from '../types/stats';
 import type { CsvSection } from '../utils/csvExport';
 import { csvFileName, saveSectionsCsv } from '../utils/csvExport';
@@ -50,6 +50,15 @@ export function useCardCsv<T>(data: T | null | undefined, build: (data: T) => Cs
   useEffect(() => () => registry?.remove(key), [registry, key]);
 }
 
+/**
+ * 카드 본문 밖(카드를 그리는 컴포넌트 머리)에서 받은 값을 카드 CSV 에 올릴 때 — ChartCard 자식으로 둔다.
+ * useCardCsv 는 ChartCard 안쪽에서 불러야 등록부에 닿는다(카드 머리에서 부르면 CSV 단추가 늘 꺼진다).
+ */
+export function CsvSource<T>({ data, build }: { data: T | null | undefined; build: (data: T) => CsvSection | CsvSection[] }) {
+  useCardCsv(data, build);
+  return null;
+}
+
 /** ChartCard 안에서 쓰는 등록부 — 받을 것이 하나라도 있으면 버튼을 켠다 */
 export function useCardCsvRegistry() {
   const sources = useRef(new Map<string, Build | null>());
@@ -85,36 +94,20 @@ interface CsvButtonProps {
   collect: () => CsvSection[];
 }
 
-/** 카드 오른쪽 위 맨 끝 "CSV" 글자 버튼 — 누르면 창 없이 바로 받는다 */
+/** 카드 머리 맨 오른쪽 흐린 "CSV" 단추 — 누르면 창 없이 바로 받는다 */
 export function CsvButton({ info, card, extra, ready, collect }: CsvButtonProps) {
-  const { theme } = useThemeStore();
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       data-guide="stats-csv"
       aria-label={`${card} CSV 받기`}
       title={ready ? '지금 보이는 값을 CSV 로 받기' : '받을 값이 없습니다'}
       disabled={!ready}
       onClick={() => saveSectionsCsv(collect(), csvFileName(info.page, card, info.view, extra))}
-      style={{
-        background: 'none',
-        border: 0,
-        padding: '2px 4px',
-        fontSize: theme.fontSize.xs,
-        fontWeight: 600,
-        fontFamily: theme.fontFamily,
-        color: ready ? theme.colors.primary : theme.colors.textMuted,
-        cursor: ready ? 'pointer' : 'default',
-        whiteSpace: 'nowrap',
-      }}
-      onMouseEnter={(e) => {
-        if (ready) e.currentTarget.style.textDecoration = 'underline';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.textDecoration = 'none';
-      }}
     >
       CSV
-    </button>
+    </Button>
   );
 }

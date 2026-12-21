@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { SearchSelect } from '@common/components/SearchSelect';
-import { useThemeStore } from '@common/stores/themeStore';
 import { useStat } from '../hooks/useStat';
 import { getDiag, getTrend, getVendorDetection } from '../services/statsService';
 import type { View } from '../types/stats';
@@ -12,7 +11,6 @@ const LIMIT = 20;
 
 /** 8 vendor 별 진단명 — 목록은 전체(5벤더 합산)+벤더, 급상승은 벤더별만 */
 export function DiagCard({ view, style }: { view: View; style?: CSSProperties }) {
-  const { theme } = useThemeStore();
   const vendors = useStat(() => getVendorDetection('total'), []);
   const list = vendors.data?.items ?? [];
   const [vendor, setVendor] = useState<number | null>(null);
@@ -25,7 +23,7 @@ export function DiagCard({ view, style }: { view: View; style?: CSSProperties })
       value={effective ?? ''}
       disabled={list.length === 0}
       onChange={(e) => setVendor(e.target.value === '' ? null : Number(e.target.value))}
-      style={{ minWidth: '160px' }}
+      style={{ minWidth: '140px', height: '28px' }}
     >
       {!rising && <option value="">전체</option>}
       {list.map((v) => (
@@ -38,7 +36,7 @@ export function DiagCard({ view, style }: { view: View; style?: CSSProperties })
 
   const override =
     rising && (vendors.loading || vendors.failed || list.length === 0) ? (
-      <StatBody state={vendors} height={400} isEmpty={(d) => d.items.length === 0}>
+      <StatBody state={vendors} height={280} isEmpty={(d) => d.items.length === 0}>
         {() => null}
       </StatBody>
     ) : undefined;
@@ -51,9 +49,7 @@ export function DiagCard({ view, style }: { view: View; style?: CSSProperties })
       fetchTrend={() => getTrend('diag', { vendor: effective as number, limit: LIMIT })}
       deps={[effective]}
       controls={controls}
-      color={theme.colors.danger}
-      labelWidth={220}
-      height={400}
+      labelWidth={230}
       csvLabel={effective == null ? '전체' : (list.find((v) => v.id === effective)?.name ?? String(effective))}
       style={style}
       override={override}

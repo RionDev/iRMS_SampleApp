@@ -52,14 +52,6 @@ export function saveBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** 알파-2 국가 코드 → 국기 이모지 (형식이 아니면 null — 예: '??' Unknown) */
-export function flagEmoji(code: string): string | null {
-  if (!/^[A-Za-z]{2}$/.test(code)) return null;
-  return String.fromCodePoint(
-    ...[...code.toUpperCase()].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65),
-  );
-}
-
 /** 보관 상태 name(Stored/Moved/None) → 한글 표시 (그 외 값은 원문 유지) */
 export function storageStatusLabel(status: string | null): string {
   if (!status) return '-';

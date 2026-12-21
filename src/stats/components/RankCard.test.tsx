@@ -2,11 +2,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./EChart', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./EChart')>();
-  return { ...actual, EChart: () => <div data-testid="echart" /> };
-});
-
 import { RankCard } from './RankCard';
 
 const list = (items: { id: number; name: string; count: number }[], others = 0) => ({
@@ -30,10 +25,25 @@ describe('RankCard', () => {
     const fetchList = vi.fn().mockResolvedValue(list([{ id: 1, name: 'A', count: 3 }], 5));
     const fetchTrend = vi.fn();
     render(<RankCard title="source 별 유입" view="month" fetchList={fetchList} fetchTrend={fetchTrend} />);
-    expect(await screen.findByTestId('echart')).toBeInTheDocument();
+    expect(await screen.findByText('A')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('기타 5건')).toBeInTheDocument();
     expect(fetchList).toHaveBeenCalledWith('month');
     expect(fetchTrend).not.toHaveBeenCalled();
+  });
+
+  it('큰 값부터, 보일 줄 수를 넘으면 나머지를 기타에 더한다 (로케일은 코드 · 올리면 나라 이름)', async () => {
+    const items = [
+      { id: 1, name: 'US', count: 5, full_name: 'United States' },
+      { id: 2, name: 'KR', count: 9, full_name: 'Korea' },
+      { id: 3, name: 'DE', count: 2, full_name: 'Germany' },
+    ];
+    render(<RankCard title="t" view="week" show={2} fetchList={vi.fn().mockResolvedValue(list(items, 4))} fetchTrend={vi.fn()} />);
+    const kr = await screen.findByText('KR');
+    expect(kr).toHaveAttribute('title', 'Korea (KR)');
+    expect(kr.compareDocumentPosition(screen.getByText('US')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('DE')).toBeNull();
+    expect(screen.getByText('기타 6건')).toBeInTheDocument();
   });
 
   it('빈 목록 문구', async () => {
@@ -44,8 +54,9 @@ describe('RankCard', () => {
   it('실패 → 다시 시도', async () => {
     const fetchList = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce(list([{ id: 1, name: 'A', count: 1 }]));
     render(<RankCard title="t" view="week" fetchList={fetchList} fetchTrend={vi.fn()} />);
+    expect(await screen.findByText('통계를 불러오지 못했습니다')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
-    expect(await screen.findByTestId('echart')).toBeInTheDocument();
+    expect(await screen.findByText('A')).toBeInTheDocument();
     expect(fetchList).toHaveBeenCalledTimes(2);
   });
 
@@ -54,7 +65,8 @@ describe('RankCard', () => {
     render(<RankCard title="t" view="rising" fetchList={fetchList} fetchTrend={vi.fn().mockResolvedValue(trend)} />);
     expect(await screen.findByText('VirusTotal')).toBeInTheDocument();
     expect(screen.getByText('+200%')).toBeInTheDocument();
-    expect(screen.getByText('10 → 30')).toBeInTheDocument();
+    expect(screen.getByText('30')).toBeInTheDocument();
+    expect(screen.getByText('10')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /신규 등장/ }));
     expect(await screen.findByText('허니팟')).toBeInTheDocument();
     expect(screen.getByText('신규')).toBeInTheDocument();
@@ -70,7 +82,7 @@ describe('RankCard', () => {
   it('보기 전환 시 다시 부른다', async () => {
     const fetchList = vi.fn().mockResolvedValue(list([{ id: 1, name: 'A', count: 1 }]));
     const { rerender } = render(<RankCard title="t" view="week" fetchList={fetchList} fetchTrend={vi.fn()} />);
-    await screen.findByTestId('echart');
+    await screen.findByText('A');
     rerender(<RankCard title="t" view="total" fetchList={fetchList} fetchTrend={vi.fn()} />);
     await waitFor(() => expect(fetchList).toHaveBeenLastCalledWith('total'));
   });

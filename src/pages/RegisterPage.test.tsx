@@ -66,6 +66,9 @@ describe('RegisterPage (샘플 등록)', () => {
       ],
     });
     render(<RegisterPage />);
+    // 처음 — 오른쪽은 빈 안내, 주 단추는 올려서 미리보기
+    expect(screen.getByText('파일을 올리면 여기서 미리 봅니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /시그니처도 추출해서 등록/ })).toBeNull();
     upload();
     fireEvent.click(screen.getByRole('radio', { name: /Black/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /시그니처도 추출해서 등록/ }));
@@ -78,7 +81,10 @@ describe('RegisterPage (샘플 등록)', () => {
     expect(await screen.findAllByText('PE32 · EXE · MSVC')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '등록 (2)' }));
     await waitFor(() => expect(svc.applyRegister).toHaveBeenCalledWith('job1', 'black', [1, 2]));
-    expect(await screen.findByText(/4\. 결과 — 성공 1 · 실패 1/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '4. 결과' })).toBeInTheDocument();
+    expect(screen.getByText('성공 1 · 실패 1')).toBeInTheDocument();
+    // 결과가 미리보기 자리를 바꾼다
+    expect(screen.queryByRole('heading', { name: '3. 미리보기' })).toBeNull();
     expect(screen.getByText('sftp 끊김')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /패턴 앱에서 이어서 하기/ })).toHaveAttribute('href', '/pattern/tools/extract?job=job1');
   });
@@ -108,7 +114,8 @@ describe('RegisterPage (샘플 등록)', () => {
     fireEvent.click(screen.getByRole('button', { name: '올려서 미리보기' }));
     expect(await screen.findByText('이미 Gray — 그대로')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '등록 (1)' }));
-    expect(await screen.findByText(/4\. 결과 — 성공 1/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '4. 결과' })).toBeInTheDocument();
+    expect(screen.getByText('성공 1')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

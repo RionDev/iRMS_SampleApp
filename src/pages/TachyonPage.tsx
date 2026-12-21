@@ -1,21 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AppCenterMessage } from '@common/components/AppCenterMessage';
-import { BaseTable, type TableColumn } from '@common/components/BaseTable';
+import { BaseTable, TABLE_ROW_H, TABLE_THEAD_H, type TableColumn } from '@common/components/BaseTable';
 import { Button } from '@common/components/Button';
+import { ErrorBanner } from '@common/components/ErrorBanner';
 import type { GuideConfig } from '@common/components/GuideTour';
+import { Icon } from '@common/components/Icon';
+import { Pagination } from '@common/components/Pagination';
+import { SearchBar } from '@common/components/SearchBar';
 import { SearchInput } from '@common/components/SearchInput';
 import { SearchSelect } from '@common/components/SearchSelect';
+import { Chip, StatusBadge } from '@common/components/StatusBadge';
 import { TableBlock } from '@common/components/TableBlock';
 import { TableEmptyState } from '@common/components/TableEmptyState';
 import { useAppAccess } from '@common/hooks/useAuth';
 import { useFeatures } from '@common/hooks/useFeatures';
+import { LAYOUT, useFixedPageSize } from '@common/hooks/useFixedPageSize';
 import { usePagedNav } from '@common/hooks/usePagedNav';
 import { useThemeStore } from '@common/stores/themeStore';
-import type { Theme } from '@common/styles/theme';
 import { CopyButton } from '../components/CopyButton';
 import { DOWNLOAD_ERROR_LABEL } from '../components/SampleDetailPanel';
 import { SampleLayout } from '../components/SampleLayout';
 import { PoolTag } from '../components/SampleTable';
+import { MONO, StripRow } from '../components/ui';
 import { Feature, SAMPLE_APP } from '../features';
 import {
   countTachyonSamples,
@@ -29,113 +35,97 @@ import type { TachyonQuery, TachyonSample, TachyonSampleCount, TachyonSampleMeta
 import { formatSize, saveBlob } from '../utils/format';
 import {
   BUSY,
-  DEFAULT_PAGE_SIZE,
-  PAGE_SIZES,
   T_KIND_LABEL,
   LINKED_STATE,
   TOO_SLOW,
   countText,
-  shortMd5,
   defaultRange,
   isWhiteRow,
+  stateTone,
   tErrorText,
   tachyonRowKey,
   toQ,
 } from '../utils/tachyon';
 
+const DESCRIPTION = 'tachyon 샘플을 상태 · 기간 · 검색어로 찾고 파일을 받습니다. 패턴연동은 한 줄이 패턴 하나입니다.';
+
+/**
+ * 표 카드 한 장 — 테두리 · 검색 줄 · 도움말 띠 · 표 머리 · 쪽 넘김. 줄 수는 화면 높이에 맞춘다(쪽 크기 고르기 없음, 정한 B).
+ * 50초 초과 · 몰림 띠는 결과가 없을 때만 뜨고, 받기 실패 띠는 표 안에서 넘친 만큼 스크롤된다.
+ */
+export const TACHYON_OVERHEAD =
+  LAYOUT.HEADER_H + LAYOUT.FOOTER_H + LAYOUT.MAIN_PAD_Y + LAYOUT.TABLE_BLOCK_BORDER_Y +
+  LAYOUT.SEARCHBAR_H + LAYOUT.FILTER_ROW_H + TABLE_THEAD_H + LAYOUT.PAGINATION_H;
+
 export const TACHYON_GUIDE: GuideConfig = {
-  id: 'sample/tachyon',
+  id: 'sample/tachyon@2',
   steps: [
     { target: 'sidebar', title: '메뉴', body: '샘플 검색 아래 Photon(악성 · 예외 · 화이트 샘플 검색)과 Tachyon(tachyon 샘플 검색)을 오갑니다. 권한이 있는 메뉴만 보입니다.' },
-    { target: 'tachyon-filters', title: '조건', body: '샘플 상태, Locale, 조회 기간(샘플 등록일, 처음은 어제~오늘)으로 좁힙니다. 상태를 "패턴연동"으로 고르면 NEO 처럼 패턴에서 찾아 한 줄이 패턴 하나이고, 기간 · 정렬은 패턴 등록일입니다(근거 샘플이 없는 패턴은 샘플 칸이 비고 받기가 꺼집니다). "전체 날짜"를 켜면 기간 없이 찾지만 오래 걸릴 수 있습니다. 쪽 크기는 한 쪽에 보일 줄 수입니다.' },
-    { target: 'tachyon-query', title: '검색어', body: 'hash: 뒤에 MD5(여러 개는 ; 로), diagname: 뒤에 진단명 일부, 3rdname: 뒤에 타사 진단명 일부를 넣습니다. 접두 없이 넣으면 해시로 봅니다(공백 · 줄바꿈 · , 로 여러 개). 조건을 , 로 이어 함께 쓸 수 있습니다. hash: 검색이면 화이트 샘플도 함께 나옵니다(상태 · Locale · 진단명 조건이 없을 때, 맨 뒤에 "화이트" 표시).' },
-    { target: 'tachyon-results', title: '검색 결과', body: '등록일 최신순으로만 보여 줍니다. 건수는 따로 세어 1만 건을 넘으면 "약 10,000+" 로 보이고, 이전 · 다음으로 넘깁니다. 조건이 넓어 50초 안에 끝나지 않거나 검색이 몰리면 표 위에 알림이 뜹니다. 연결 패턴 칸은 이 샘플이 근거인 tachyon 패턴(종류 · 진단명 · 패턴 상태)입니다.' },
-    { target: 'tachyon-download', title: '받기', body: '샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 저장소에 파일이 없거나 연결하지 못하면 표 위에 이유가 보입니다.' },
+    { target: 'tachyon-filters', title: '조건', body: '샘플 상태, Locale, 조회 기간(샘플 등록일, 처음은 어제~오늘)으로 좁힙니다. 상태를 "패턴연동"으로 고르면 NEO 처럼 패턴에서 찾아 한 줄이 패턴 하나이고, 기간 · 정렬은 패턴 등록일입니다(근거 샘플이 없는 패턴은 샘플 칸이 비고 받기가 꺼집니다). "전체 날짜"를 켜면 기간 없이 찾지만 오래 걸릴 수 있습니다.' },
+    { target: 'tachyon-query', title: '검색어', body: 'hash: 뒤에 MD5(여러 개는 ; 로), diagname: 뒤에 진단명 일부, 3rdname: 뒤에 타사 진단명 일부를 넣습니다. 접두 없이 넣으면 해시로 봅니다(공백 · 줄바꿈 · , 로 여러 개). 조건을 , 로 이어 함께 쓸 수 있습니다. hash: 검색이면 화이트 샘플도 함께 나옵니다(상태 · Locale · 진단명 조건이 없을 때, 맨 뒤에 "화이트" 표시). 접두 도움말은 검색 줄 바로 아래 띠에 있습니다.' },
+    { target: 'tachyon-results', title: '검색 결과', body: '등록일 최신순으로만 보여 줍니다. 한 쪽 줄 수는 화면 높이에 맞춥니다. 조건이 넓어 50초 안에 끝나지 않거나 검색이 몰리면 표 위 노란 띠로 알립니다. 연결 패턴 칸은 이 샘플이 근거인 tachyon 패턴(종류 · 패턴 상태, 마우스를 올리면 진단명까지)입니다.' },
+    { target: 'tachyon-pager', title: '건수 · 쪽 넘김', body: '건수는 따로 세어 왼쪽에 보이고, 1만 건을 넘으면 "약 10,000+" 로 보입니다. 쪽은 이전 · 다음으로 넘깁니다.' },
+    { target: 'tachyon-download', title: '받기', body: '줄 끝 [받기]로 샘플 파일을 ZIP(비밀번호 infected)으로 받습니다. 저장소에 파일이 없거나 연결하지 못하면 표 위에 이유가 보입니다.' },
   ],
 };
 
-/** 알림 한 줄 — 경고(시간 초과 · 몰림 · 받기 실패) */
-function Note({ children }: { children: ReactNode }) {
-  const { theme, isDarkMode } = useThemeStore();
+/** 표 위 노란 알림 띠 — 50초 초과 · 몰림 · 받기 실패 */
+function Band({ children }: { children: ReactNode }) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
   return (
     <div
       role="alert"
       style={{
+        flex: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        minHeight: '40px',
+        padding: '6px 16px',
+        boxSizing: 'border-box',
+        background: c.warningSoft,
+        color: c.warningSoftText,
         fontSize: theme.fontSize.sm,
-        color: isDarkMode ? '#fcd34d' : '#9a3412',
-        background: isDarkMode ? '#451a03' : '#fff7ed',
-        border: `1px solid ${isDarkMode ? '#78350f' : '#fed7aa'}`,
-        borderRadius: theme.radius.sm,
-        padding: '8px 12px',
-        marginBottom: '10px',
-        flexShrink: 0,
+        borderBottom: `1px solid ${c.border}`,
       }}
     >
-      {children}
+      <Icon name="alert" size={14} />
+      <span>{children}</span>
     </div>
   );
 }
 
-/** 샘플 상태 칩 — 1 패턴연동만 파랑, 나머지 회색 (목업 ②) */
-function StateChip({ state, name }: { state: number | null; name: string | null }) {
-  const { theme, isDarkMode } = useThemeStore();
-  const linked = state === LINKED_STATE;
-  if (name === null && state === null) return <span style={{ color: theme.colors.textMuted }}>-</span>;
-  return (
-    <span
-      style={{
-        display: 'inline-block',
-        padding: '1px 8px',
-        borderRadius: theme.radius.sm,
-        fontSize: theme.fontSize.sm,
-        whiteSpace: 'nowrap',
-        background: linked ? (isDarkMode ? '#172554' : '#eff6ff') : theme.colors.surfaceMuted,
-        color: linked ? (isDarkMode ? '#93c5fd' : '#1d4ed8') : theme.colors.textMuted,
-      }}
-    >
-      {name ?? `상태 ${state}`}
-    </span>
-  );
-}
-
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
-const MAX_PATTERNS = 2;
-
 function columns(
-  theme: Theme,
+  muted: (v?: ReactNode) => ReactNode,
+  fontSm: string,
   first: TachyonSample | undefined,
   linked: boolean,
   download: { busy: string | null; onClick: (s: TachyonSample) => void } | null,
 ): TableColumn<TachyonSample>[] {
-  const muted = (v: ReactNode = '-') => <span style={{ color: theme.colors.textMuted }}>{v}</span>;
   // 화이트 줄은 md5 · 크기만 있다 — 빈 칸은 "—"
   const blank = () => muted('—');
-  // 1440px 화면에서 모든 칸이 보이게 — 긴 글자는 한 줄 말줄임 + title (전체)
-  const clip = (width: string): CSSProperties => ({ display: 'inline-block', maxWidth: width, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' });
-  const ellipsis = (text: string, width: string, color?: string) => (
-    <span title={text} style={{ ...clip(width), color }}>
-      {text}
-    </span>
-  );
+  const cut: CSSProperties = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const cols: TableColumn<TachyonSample>[] = [
     {
       key: 'id',
       label: 'id',
-      cellStyle: { width: '72px' },
-      render: (s) => (s.id === null ? muted() : <span style={{ fontFamily: MONO, fontSize: theme.fontSize.xs }}>{s.id}</span>),
+      width: '100px',
+      align: 'right',
+      render: (s) => (s.id === null ? muted() : <span style={{ fontVariantNumeric: 'tabular-nums' }}>{s.id}</span>),
     },
     {
       key: 'md5',
       label: 'MD5',
-      cellStyle: { textAlign: 'left', width: '140px' },
+      width: '280px',
       render: (s) =>
         s.md5 ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            {/* 앞 12자리 + … (마우스 올리면 전체, 복사는 전체) */}
-            <span title={s.md5} style={{ fontFamily: MONO, fontSize: theme.fontSize.sm, whiteSpace: 'nowrap' }}>
-              {shortMd5(s.md5)}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+            {/* 32자 전체 — 자르지 않는다(끌어 골라 복사 · 복사 단추) */}
+            <span title={s.md5} style={{ fontFamily: MONO, fontSize: fontSm, userSelect: 'all' }}>
+              {s.md5}
             </span>
-            <CopyButton text={s.md5} />
+            <CopyButton text={s.md5} title="MD5 복사" />
           </span>
         ) : (
           muted('근거 샘플 없음')
@@ -144,21 +134,21 @@ function columns(
     {
       key: 'diagname',
       label: '진단명',
-      cellStyle: { textAlign: 'left' },
-      render: (s) => (s.diagname ? ellipsis(s.diagname, '150px', theme.colors.danger) : isWhiteRow(s) ? blank() : muted()),
+      render: (s) => (s.diagname ? <span title={s.diagname} style={cut}>{s.diagname}</span> : isWhiteRow(s) ? blank() : muted()),
     },
     {
       key: 'third_name',
       label: '타사 진단명',
-      cellStyle: { textAlign: 'left' },
       render: (s) =>
         s.third_name ? (
-          <span title={s.third_vendor ? `${s.third_name} (${s.third_vendor})` : s.third_name} style={clip('150px')}>
+          <span title={s.third_vendor ? `${s.third_vendor} · ${s.third_name}` : s.third_name} style={cut}>
+            {s.third_vendor && <span style={{ marginRight: '6px' }}>{muted(s.third_vendor)}</span>}
             {s.third_name}
-            {s.third_vendor && <span style={{ marginLeft: '4px', color: theme.colors.textMuted, fontSize: theme.fontSize.xs }}>({s.third_vendor})</span>}
           </span>
         ) : isWhiteRow(s) ? (
           blank()
+        ) : s.third_vendor ? (
+          muted(`${s.third_vendor} · -`)
         ) : (
           muted()
         ),
@@ -166,20 +156,28 @@ function columns(
     {
       key: 'state',
       label: '상태',
-      cellStyle: { width: '80px' },
+      width: '124px',
       // 화이트 줄은 상태 대신 Photon 목록과 같은 풀 꼬리표
-      render: (s) => (isWhiteRow(s) ? <PoolTag sample={{ pool: null, pool_kind: 'white' }} /> : <StateChip state={s.state} name={s.state_name} />),
+      render: (s) =>
+        isWhiteRow(s) ? (
+          <PoolTag sample={{ pool: null, pool_kind: 'white' }} />
+        ) : s.state === null && s.state_name === null ? (
+          muted()
+        ) : (
+          <StatusBadge tone={stateTone(s.state, s.state_name)}>{s.state_name ?? `상태 ${s.state}`}</StatusBadge>
+        ),
     },
     {
       key: 'locale',
       label: 'Locale',
-      cellStyle: { width: '48px' },
+      width: '60px',
       render: (s) => s.locale_name ?? (isWhiteRow(s) ? blank() : muted(s.locale_idx ?? '-')),
     },
     {
       key: 'register_date',
       label: linked ? '패턴 등록일' : '등록일',
-      cellStyle: { width: '84px' },
+      width: linked ? '96px' : '92px',
+      muted: true,
       render: (s) => {
         const sampleDate = s.sample_register_date && s.sample_register_date !== s.register_date ? `샘플 등록일 ${s.sample_register_date}` : undefined;
         return <span title={sampleDate}>{s.register_date ?? (isWhiteRow(s) ? blank() : muted())}</span>;
@@ -188,27 +186,28 @@ function columns(
     {
       key: 'file_size',
       label: '크기',
-      cellStyle: { width: '64px' },
-      render: (s) => (s.file_size === null ? muted() : <span title={`${s.file_size.toLocaleString()} bytes`}>{formatSize(s.file_size)}</span>),
+      width: '80px',
+      align: 'right',
+      muted: true,
+      render: (s) =>
+        s.file_size === null ? muted() : <span title={`${s.file_size.toLocaleString()} bytes`} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatSize(s.file_size)}</span>,
     },
     {
       key: 'patterns',
       label: '연결 패턴',
-      cellStyle: { textAlign: 'left' },
+      width: '172px',
       render: (s) => {
         if (s.patterns.length === 0) return isWhiteRow(s) ? blank() : muted('없음');
         const line = (p: TachyonSample['patterns'][number]) =>
           `${T_KIND_LABEL[p.kind] ?? p.kind} · ${p.diagname ?? '-'} · ${p.release_name}${p.exception_desc ? ` (예외 사유: ${p.exception_desc})` : ''}`;
-        const visible = s.patterns.slice(0, MAX_PATTERNS);
-        const rest = s.patterns.length - visible.length;
+        const p = s.patterns[0];
+        const rest = s.patterns.length - 1;
+        // 한 줄 높이를 지킨다 — 첫 패턴(종류 꼬리표 · 상태) + "+n", 전체는 마우스를 올려서
         return (
-          <span title={s.patterns.map(line).join('\n')} style={{ display: 'inline-flex', flexDirection: 'column', gap: '2px', fontSize: theme.fontSize.sm }}>
-            {visible.map((p) => (
-              <span key={`${p.kind}-${p.id}`} style={clip('170px')}>
-                <b>{T_KIND_LABEL[p.kind] ?? p.kind}</b> {p.diagname ?? '-'} <span style={{ color: theme.colors.textMuted }}>· {p.release_name}</span>
-              </span>
-            ))}
-            {rest > 0 && <span style={{ color: theme.colors.textMuted, fontSize: theme.fontSize.xs }}>+{rest}</span>}
+          <span title={s.patterns.map(line).join('\n')} style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+            <Chip>{T_KIND_LABEL[p.kind] ?? p.kind}</Chip>
+            <span style={{ ...cut, fontSize: fontSm, minWidth: 0 }}>{p.release_name}</span>
+            {rest > 0 && <span style={{ flex: 'none' }}>{muted(`+${rest}`)}</span>}
           </span>
         );
       },
@@ -218,19 +217,20 @@ function columns(
     cols.push({
       key: 'download',
       label: '',
-      cellStyle: { width: '56px' },
+      width: '64px',
+      align: 'right',
       render: (s) => (
         <span data-guide={s === first ? 'tachyon-download' : undefined}>
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
+            size="sm"
             disabled={download.busy !== null || s.id === null}
-            title={s.id === null ? '근거 샘플이 없는 패턴이라 받을 파일이 없습니다' : undefined}
+            title={s.id === null ? '근거 샘플이 없는 패턴이라 받을 파일이 없습니다' : '파일 받기 (ZIP, 비밀번호 infected)'}
             onClick={(e) => {
               e.stopPropagation();
               download.onClick(s);
             }}
-            style={{ padding: '4px 10px', fontSize: theme.fontSize.sm }}
           >
             {s.id !== null && download.busy === tachyonRowKey(s) ? '받는 중…' : '받기'}
           </Button>
@@ -241,36 +241,14 @@ function columns(
   return cols;
 }
 
-/** 쪽 넘김 — 건수가 어림값이라 쪽 번호 대신 이전 · 다음만 (목업 ②) */
-function Pager({ page, hasPrev, hasNext, onPrev, onNext, loading }: {
-  page: number;
-  hasPrev: boolean;
-  hasNext: boolean;
-  onPrev: () => void;
-  onNext: () => void;
-  loading: boolean;
-}) {
-  const { theme } = useThemeStore();
-  if (!hasPrev && !hasNext) return null;
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', height: '48px', flexShrink: 0, fontSize: theme.fontSize.base }}>
-      <Button type="button" variant="secondary" disabled={!hasPrev || loading} onClick={onPrev}>
-        이전
-      </Button>
-      <span>{page.toLocaleString()} 쪽</span>
-      <Button type="button" variant="secondary" disabled={!hasNext || loading} onClick={onNext}>
-        다음
-      </Button>
-    </div>
-  );
-}
-
-/** 결과 — 검색마다 다시 마운트한다(옛 응답 · 오류가 남지 않게). 목록을 먼저 그리고 건수는 따로 */
-function Results({ query, size }: { query: TachyonQuery; size: number }) {
+/** 결과 — 알림 띠 · 표 · 빈/오류 안내 · 쪽 넘김. 검색마다 다시 마운트한다(옛 응답 · 오류가 남지 않게). 목록을 먼저 그리고 건수는 따로 */
+function Results({ query }: { query: TachyonQuery }) {
   const linked = query.state === LINKED_STATE;
   const { theme } = useThemeStore();
+  const c = theme.colors;
   const { can } = useFeatures(SAMPLE_APP);
   const canDownload = can(Feature.DOWNLOAD);
+  const size = useFixedPageSize({ overhead: TACHYON_OVERHEAD, rowHeight: TABLE_ROW_H });
   const [error, setError] = useState<string | null>(null);
   // null = 세는 중, 'failed' = 건수 요청 실패(429 등)
   const [count, setCount] = useState<TachyonSampleCount | 'failed' | null>(null);
@@ -327,50 +305,70 @@ function Results({ query, size }: { query: TachyonQuery; size: number }) {
   const slow = error === TOO_SLOW || error === BUSY;
   const shown = countText(count);
   const capped = count !== null && count !== 'failed' && count.total_capped;
-  let head: ReactNode;
-  if (error) head = <span style={{ color: theme.colors.textMuted }}>—</span>;
-  else if (shown === null) head = <span style={{ color: theme.colors.textMuted }}>세는 중…</span>;
-  else if (shown === '?') head = <span style={{ color: theme.colors.textMuted }} title="건수를 세다 50초를 넘었거나 검색이 몰렸습니다">건수를 세지 못했습니다</span>;
-  else
-    head = (
-      <>
-        {capped ? '약 ' : ''}
-        <span style={{ color: theme.colors.primary }}>{shown}</span> 건
-      </>
+  const b = (v: ReactNode) => <b style={{ color: c.text, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{v}</b>;
+  let summary: ReactNode;
+  if (error) summary = <>총 {b('0')}건</>;
+  else if (shown === null) summary = <span style={{ color: c.textMuted }}>건수 세는 중…</span>;
+  else if (shown === '?')
+    summary = (
+      <span style={{ color: c.textMuted }} title="건수를 세다 50초를 넘었거나 검색이 몰렸습니다">
+        건수를 세지 못했습니다
+      </span>
     );
+  else summary = <>{capped ? '약' : '총'} {b(shown)}건</>;
+
+  const muted = (v: ReactNode = '-') => <span style={{ color: c.textMuted }}>{v}</span>;
+  const listEmpty = !nav.loading && !error && nav.items.length === 0;
+  const loadingEmpty = nav.loading && nav.items.length === 0;
+  const empty = listEmpty || loadingEmpty || !!error;
 
   return (
-    <TableBlock guide="tachyon-results">
-      {slow && <Note>{error}</Note>}
-      {downloadNote && <Note>{downloadNote}</Note>}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', height: '40px', marginBottom: '8px', flexShrink: 0 }}>
-        <span style={{ fontSize: theme.fontSize.base, fontWeight: 700, color: theme.colors.text, whiteSpace: 'nowrap' }}>검색 결과 {head}</span>
-        <span style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>{linked ? '패턴 등록일 최신순' : '등록일 최신순'}</span>
-        {canDownload && (
-          <span style={{ marginLeft: 'auto', fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>받은 파일은 암호 ZIP (비밀번호 infected)</span>
-        )}
-      </div>
-      <div className="tachyon-sample-table" style={{ overflowX: 'auto' }}>
-        <style>{`.tachyon-sample-table th, .tachyon-sample-table td { padding-left: 6px !important; padding-right: 6px !important; }`}</style>
+    <>
+      {slow && <Band>{error}</Band>}
+      {downloadNote && <Band>{downloadNote}</Band>}
+      {error && !slow && <ErrorBanner onRetry={nav.reset}>{error}</ErrorBanner>}
+      <style>{`.tachyon-sample-table th, .tachyon-sample-table td { padding-left: 10px !important; padding-right: 10px !important; }`}</style>
+      <div
+        className="tachyon-sample-table"
+        data-guide="tachyon-results"
+        aria-busy={nav.loading || undefined}
+        style={{ flex: empty ? '0 0 auto' : 1, minHeight: 0, overflow: 'auto' }}
+      >
         <BaseTable
           items={nav.items}
-          columns={columns(theme, nav.items[0], linked, canDownload ? { busy, onClick: download } : null)}
+          columns={columns(muted, theme.fontSize.sm, nav.items[0], linked, canDownload ? { busy, onClick: download } : null)}
           rowKey={tachyonRowKey}
+          stickyHeader
         />
       </div>
-      {nav.loading && nav.items.length === 0 && <TableEmptyState>검색 중...</TableEmptyState>}
-      {!nav.loading && error && !slow && (
+      {loadingEmpty && <TableEmptyState>검색 중…</TableEmptyState>}
+      {listEmpty && (
         <TableEmptyState>
-          <span role="alert" style={{ color: theme.colors.danger }}>
-            {error}
-          </span>
+          <b style={{ color: c.text, fontWeight: 600 }}>조건에 맞는 tachyon 샘플이 없습니다.</b>
+          <span style={{ color: c.textMuted }}>기간을 넓히거나 전체 날짜를 켜 보세요. 진단명은 일부만 넣어도 찾습니다.</span>
         </TableEmptyState>
       )}
-      {!nav.loading && (slow || (!error && nav.items.length === 0)) && <TableEmptyState>결과 없음</TableEmptyState>}
-      <div style={{ marginTop: 'auto' }}>
-        <Pager page={nav.page} hasPrev={nav.hasPrev} hasNext={nav.hasNext} onPrev={nav.prev} onNext={nav.next} loading={nav.loading} />
+      {!nav.loading && slow && (
+        <TableEmptyState>
+          <b style={{ color: c.text, fontWeight: 600 }}>결과 없음</b>
+          <span style={{ color: c.textMuted }}>상태 · 기간 · 검색어로 범위를 좁혀 다시 검색하세요.</span>
+        </TableEmptyState>
+      )}
+      {error && !slow && <div style={{ flex: 1 }} />}
+      <div data-guide="tachyon-pager" style={{ marginTop: 'auto' }}>
+        <Pagination
+          page={nav.page}
+          totalPages={0}
+          total={0}
+          hasPrev={nav.hasPrev}
+          hasNext={nav.hasNext}
+          onPrev={nav.prev}
+          onNext={nav.next}
+          loading={nav.loading}
+          summary={summary}
+        />
       </div>
-    </TableBlock>
+    </>
   );
 }
 
@@ -381,12 +379,11 @@ interface FormState {
   to: string;
   allDates: boolean;
   text: string;
-  size: number;
 }
 
 function initialForm(): FormState {
   const { from, to } = defaultRange();
-  return { state: '', locale: '', from, to, allDates: false, text: '', size: DEFAULT_PAGE_SIZE };
+  return { state: '', locale: '', from, to, allDates: false, text: '' };
 }
 
 function toQuery(f: FormState): TachyonQuery {
@@ -399,18 +396,23 @@ function toQuery(f: FormState): TachyonQuery {
   };
 }
 
-/** 검색 칸 (목업 ②) — 샘플 상태 · Locale · 조회 기간(+ 전체 날짜) · 검색어 · 쪽 크기 · 검색 · 초기화 */
-function SearchForm({ meta, onSearch }: { meta: TachyonSampleMeta | null; onSearch: (f: FormState) => void }) {
+/** 검색 줄(라벨 없는 한 줄: 상태 · Locale · 기간 · 전체 날짜 · 검색어 · 검색 · 초기화) + 도움말 띠(검색어 접두 · 정렬 · ZIP) */
+function SearchForm({ meta, linked, canDownload, onSearch }: {
+  meta: TachyonSampleMeta | null;
+  /** 적용된 조건이 패턴연동인가 — 띠의 정렬 안내 */
+  linked: boolean;
+  canDownload: boolean;
+  onSearch: (f: FormState) => void;
+}) {
   const { theme } = useThemeStore();
   const c = theme.colors;
   const [f, setF] = useState<FormState>(initialForm);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((cur) => ({ ...cur, [k]: v }));
   const [hint, setHint] = useState<string | null>(null);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     if (!f.allDates && f.from && f.to && f.from > f.to) {
-      setHint('조회 기간 시작이 끝보다 늦습니다.');
+      setHint('기간 시작이 끝보다 늦습니다');
       return;
     }
     setHint(null);
@@ -423,93 +425,96 @@ function SearchForm({ meta, onSearch }: { meta: TachyonSampleMeta | null; onSear
     onSearch(next);
   };
 
-  const label = { display: 'flex', flexDirection: 'column' as const, gap: '4px', fontSize: theme.fontSize.sm, color: c.textMuted };
-  const compact = { minWidth: 0 };
   const locales = meta?.locales ?? [];
-  const mono = { fontFamily: MONO, color: c.text };
+  const period = f.state === String(LINKED_STATE) ? '패턴 등록일' : '조회 기간';
+  const fixed: CSSProperties = { minWidth: 0, flex: 'none' };
+  const code: CSSProperties = { fontFamily: MONO, color: c.text, fontSize: theme.fontSize.sm };
   return (
-    <form
-      onSubmit={submit}
-      style={{ background: c.surface, border: `1px solid ${c.border}`, borderRadius: theme.radius.md, boxShadow: theme.shadow.card, padding: '14px 20px', marginBottom: '12px', flexShrink: 0 }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
-        <div data-guide="tachyon-filters" style={{ display: 'flex', alignItems: 'flex-end', gap: '12px' }}>
-          <label style={label}>
-            샘플 상태
-            <SearchSelect aria-label="샘플 상태" value={f.state} onChange={(e) => set('state', e.target.value)} style={{ ...compact, width: '140px' }}>
-              <option value="">전체</option>
-              {(meta?.states ?? []).map((o) => (
-                <option key={o.value} value={String(o.value)}>
+    <>
+      <SearchBar inCard onSearch={submit} onReset={reset}>
+        <span data-guide="tachyon-filters" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flex: 'none' }}>
+          <SearchSelect aria-label="샘플 상태" value={f.state} onChange={(e) => set('state', e.target.value)} style={{ ...fixed, width: '150px' }}>
+            <option value="">상태: 전체</option>
+            {(meta?.states ?? []).map((o) => (
+              <option key={o.value} value={String(o.value)}>
+                {o.name}
+              </option>
+            ))}
+          </SearchSelect>
+          {locales.length > 0 && (
+            <SearchSelect aria-label="Locale" value={f.locale} onChange={(e) => set('locale', e.target.value)} style={{ ...fixed, width: '124px' }}>
+              <option value="">Locale: 전체</option>
+              {locales.map((o) => (
+                <option key={o.id} value={String(o.id)}>
                   {o.name}
                 </option>
               ))}
             </SearchSelect>
-          </label>
-          {locales.length > 0 && (
-            <label style={label}>
-              Locale
-              <SearchSelect aria-label="Locale" value={f.locale} onChange={(e) => set('locale', e.target.value)} style={{ ...compact, width: '120px' }}>
-                <option value="">전체</option>
-                {locales.map((o) => (
-                  <option key={o.id} value={String(o.id)}>
-                    {o.name}
-                  </option>
-                ))}
-              </SearchSelect>
-            </label>
           )}
-          <div style={label}>
-            {f.state === String(LINKED_STATE) ? '패턴 등록일' : '조회 기간'}
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <SearchInput type="date" aria-label="조회 기간 시작" value={f.allDates ? '' : f.from} disabled={f.allDates} onChange={(e) => set('from', e.target.value)} style={{ ...compact, width: '140px' }} />
-              <span>~</span>
-              <SearchInput type="date" aria-label="조회 기간 끝" value={f.allDates ? '' : f.to} disabled={f.allDates} onChange={(e) => set('to', e.target.value)} style={{ ...compact, width: '140px' }} />
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', color: c.text }}>
-                <input type="checkbox" checked={f.allDates} onChange={(e) => set('allDates', e.target.checked)} />
-                전체 날짜
-              </label>
-            </span>
-          </div>
-        </div>
-        <label data-guide="tachyon-query" style={{ ...label, flex: 1, minWidth: '260px' }}>
-          검색어
+          <SearchInput
+            type="date"
+            aria-label={`${period} 시작`}
+            title={`${period} 시작`}
+            value={f.allDates ? '' : f.from}
+            disabled={f.allDates}
+            onChange={(e) => set('from', e.target.value)}
+            style={{ ...fixed, width: '136px' }}
+          />
+          <span style={{ color: c.textMuted }}>~</span>
+          <SearchInput
+            type="date"
+            aria-label={`${period} 끝`}
+            title={`${period} 끝`}
+            value={f.allDates ? '' : f.to}
+            disabled={f.allDates}
+            onChange={(e) => set('to', e.target.value)}
+            style={{ ...fixed, width: '136px' }}
+          />
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', color: c.text, fontSize: theme.fontSize.base, cursor: 'pointer' }}>
+            <input type="checkbox" checked={f.allDates} onChange={(e) => set('allDates', e.target.checked)} />
+            전체 날짜
+          </label>
+        </span>
+        {/* 검색 칸이 남는 폭을 모두 가져간다 — 넓게 잡고 줄어들게 (SearchBar 의 조건 묶음은 내용 폭만큼만 자란다) */}
+        <span data-guide="tachyon-query" style={{ display: 'flex', flex: '1 1 auto', width: '100vw', minWidth: '200px' }}>
           <SearchInput
             aria-label="검색어"
             placeholder="hash:<MD5>;<MD5> · diagname:<진단명> · 3rdname:<타사 진단명>"
             value={f.text}
             onChange={(e) => set('text', e.target.value)}
             spellCheck={false}
-            style={{ width: '100%' }}
+            style={{ width: '100%', minWidth: 0 }}
           />
-        </label>
-        <label style={label}>
-          쪽 크기
-          <SearchSelect aria-label="쪽 크기" value={String(f.size)} onChange={(e) => set('size', Number(e.target.value))} style={{ ...compact, width: '80px' }}>
-            {PAGE_SIZES.map((n) => (
-              <option key={n} value={String(n)}>
-                {n}
-              </option>
-            ))}
-          </SearchSelect>
-        </label>
-        <Button type="submit">검색</Button>
-        <Button type="button" variant="secondary" onClick={reset}>
-          초기화
-        </Button>
-      </div>
-      <div style={{ marginTop: '8px', fontSize: theme.fontSize.sm, color: c.textMuted }}>
-        검색어 접두: <span style={mono}>hash:</span> MD5(여러 개는 ;) · <span style={mono}>diagname:</span> 진단명 일부 · <span style={mono}>3rdname:</span> 타사 진단명 일부 — 접두 없이 쓰면 해시로 봅니다. 정렬은 등록일 최신순 고정(패턴연동은 패턴 등록일).
+        </span>
         {hint && (
-          <span role="alert" style={{ marginLeft: '8px', color: c.danger }}>
+          <span role="alert" style={{ color: c.dangerSoftText, fontSize: theme.fontSize.sm, whiteSpace: 'nowrap', flex: 'none' }}>
             {hint}
           </span>
         )}
-      </div>
-    </form>
+      </SearchBar>
+      <StripRow guide="tachyon-help">
+        <span style={{ whiteSpace: 'nowrap' }}>검색어 접두</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+          <span style={code}>hash:</span> MD5(여러 개는 ;)
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+          <span style={code}>diagname:</span> 진단명 일부
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+          <span style={code}>3rdname:</span> 타사 진단명 일부
+        </span>
+        <span style={{ whiteSpace: 'nowrap' }}>— 접두가 없으면 해시</span>
+        <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+          {linked ? '패턴 등록일 최신순' : '등록일 최신순'}
+          {canDownload && ' · 받은 파일은 암호 ZIP(비밀번호 infected)'}
+        </span>
+      </StripRow>
+    </>
   );
 }
 
 function TachyonContent() {
+  const { can } = useFeatures(SAMPLE_APP);
   const [meta, setMeta] = useState<TachyonSampleMeta | null>(null);
   useEffect(() => {
     let active = true;
@@ -523,26 +528,23 @@ function TachyonContent() {
   }, []);
 
   // 적용된 조건 + 검색 번호 — 같은 조건으로 다시 눌러도 새로 찾는다
-  const [applied, setApplied] = useState(() => {
-    const f = initialForm();
-    return { query: toQuery(f), size: f.size, seq: 0 };
-  });
-  const search = (f: FormState) => setApplied((cur) => ({ query: toQuery(f), size: f.size, seq: cur.seq + 1 }));
+  const [applied, setApplied] = useState(() => ({ query: toQuery(initialForm()), seq: 0 }));
+  const search = (f: FormState) => setApplied((cur) => ({ query: toQuery(f), seq: cur.seq + 1 }));
 
   return (
-    <>
-      <SearchForm meta={meta} onSearch={search} />
-      <Results key={applied.seq} query={applied.query} size={applied.size} />
-    </>
+    <TableBlock>
+      <SearchForm meta={meta} linked={applied.query.state === LINKED_STATE} canDownload={can(Feature.DOWNLOAD)} onSearch={search} />
+      <Results key={applied.seq} query={applied.query} />
+    </TableBlock>
   );
 }
 
-/** Tachyon 샘플 검색 `/tachyon` (목업 sample-round2 ②) — isarc-db.malware_sample, 레거시 NEO Sample 화면 Malware 탭 조건 */
+/** Tachyon 샘플 검색 `/tachyon` (목업 sample-round2 ②) — isarc-db.malware_sample, 레거시 NEO Sample 화면 Malware 탭 조건. 검색 줄 · 도움말 띠 · 표 · 쪽 넘김을 표 카드 한 장에 */
 export function TachyonPage() {
   useAppAccess(SAMPLE_APP);
   const { can, loaded } = useFeatures(SAMPLE_APP);
   return (
-    <SampleLayout title="Tachyon" guide={TACHYON_GUIDE}>
+    <SampleLayout title="Tachyon" description={DESCRIPTION} guide={TACHYON_GUIDE}>
       {!loaded ? (
         <AppCenterMessage>권한 확인 중...</AppCenterMessage>
       ) : can(Feature.SEARCH) ? (

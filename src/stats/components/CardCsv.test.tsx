@@ -63,7 +63,7 @@ describe('통계 카드 CSV', () => {
 
   it('CSV 권한 문맥이 없으면 버튼이 없다', async () => {
     render(<RankCard title="t" view="week" fetchList={vi.fn().mockResolvedValue(list([{ id: 1, name: 'A', count: 1 }]))} fetchTrend={vi.fn()} />);
-    await screen.findByTestId('echart');
+    await screen.findByText('A');
     expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument();
   });
 

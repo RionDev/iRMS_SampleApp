@@ -42,8 +42,12 @@ export function EChart({ option, height, onClick }: EChartProps) {
     chartRef.current = chart;
     const handleResize = () => chart.resize();
     window.addEventListener('resize', handleResize);
+    // 카드 폭은 창 크기 말고도 바뀐다 (메뉴 접기 · 두 칸 배치)
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    observer?.observe(container);
     return () => {
       window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
       chart.dispose();
       chartRef.current = null;
     };
@@ -63,7 +67,11 @@ export function EChart({ option, height, onClick }: EChartProps) {
     };
   }, [onClick]);
 
-  return <div ref={containerRef} style={{ width: '100%', height: `${height}px` }} />;
+  return (
+    <div style={{ padding: '8px 12px 4px', cursor: onClick ? 'pointer' : undefined }}>
+      <div ref={containerRef} style={{ width: '100%', height: `${height}px` }} />
+    </div>
+  );
 }
 
 /** 라이트/다크 공통 — theme 토큰 기반 ECharts 기본 옵션 조각 */
@@ -87,20 +95,4 @@ export function axisStyle(theme: Theme) {
     axisLabel: { color: theme.colors.textMuted, fontSize: 11 },
     splitLine: { lineStyle: { color: theme.colors.border, opacity: 0.6 } },
   };
-}
-
-/** 파이/시리즈 다색 팔레트 — theme.md 승인 색상 (토큰 + 미토큰 승인 목록) */
-export function chartPalette(theme: Theme): string[] {
-  return [
-    theme.colors.primary, // #2563eb
-    '#0ea5e9', // info
-    '#4f46e5', // accent
-    theme.colors.success,
-    theme.colors.warning,
-    theme.colors.danger,
-    '#93c5fd',
-    '#a5b4fc',
-    '#64748b',
-    '#f59e0b',
-  ];
 }

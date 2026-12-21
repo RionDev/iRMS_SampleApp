@@ -38,10 +38,11 @@ describe('진단 전용 카드', () => {
   it('벤더별 탐지율: 급상승이면 주간 + 배지, 유일 탐지 라벨', async () => {
     render(<VendorDetectionCard view="rising" />);
     expect(await screen.findByText('주간 기준')).toBeInTheDocument();
-    await screen.findByTestId('echart');
+    expect(await screen.findByText('AhnLab')).toBeInTheDocument();
     expect(svc.getVendorDetection).toHaveBeenCalledWith('week');
-    const o = options[0] as { series: Array<{ label?: { formatter: (p: { dataIndex: number }) => string } }> };
-    expect(o.series[1].label!.formatter({ dataIndex: 0 })).toBe('유일 3');
+    // 탐지 · 미탐 한 막대 + 탐지 수 · 유일 수
+    expect(screen.getByText('· 유일 3')).toBeInTheDocument();
+    expect(screen.getByTitle('탐지 8 · 미탐 2 · 탐지율 80.0%')).toBeInTheDocument();
   });
 
   it('진단율 구간: 10구간', async () => {

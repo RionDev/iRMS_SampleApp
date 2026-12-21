@@ -33,7 +33,10 @@ const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock('../utils/format', async (orig) => ({ ...(await orig<typeof import('../utils/format')>()), saveBlob: saver.saveBlob }));
 
 import { defaultRange } from '../utils/tachyon';
-import { TachyonPage } from './TachyonPage';
+import { TACHYON_OVERHEAD, TachyonPage } from './TachyonPage';
+
+// 쪽 크기 고르기 없이 화면 높이에 맞춘다 (정한 B) — jsdom 창 높이로 계산한 줄 수
+const SIZE = () => Math.max(5, Math.floor((window.innerHeight - TACHYON_OVERHEAD) / 40));
 
 const MD5 = '6c05a1b2c3d4e5f60718293a4b5c6d7e';
 const row = (id: number, extra = {}) => ({
@@ -70,22 +73,28 @@ describe('Tachyon 샘플 검색', () => {
     renderPage();
     const { from, to } = defaultRange();
     await waitFor(() =>
-      expect(svc.listTachyonSamples).toHaveBeenCalledWith({ q: undefined, state: undefined, locale: undefined, date_from: from, date_to: to }, undefined, undefined, 50),
+      expect(svc.listTachyonSamples).toHaveBeenCalledWith({ q: undefined, state: undefined, locale: undefined, date_from: from, date_to: to }, undefined, undefined, SIZE()),
     );
-    expect(await screen.findByTitle(MD5)).toHaveTextContent(`${MD5.slice(0, 12)}…`);
+    // MD5 는 32자 전체 (자르지 않음) + 복사
+    expect(await screen.findByTitle(MD5)).toHaveTextContent(MD5);
+    expect(screen.getByTitle('MD5 복사')).toBeInTheDocument();
     expect(screen.getAllByText('Trojan/W64.Agent.766976').length).toBeGreaterThan(0);
-    expect(screen.getByText('(Kaspersky)')).toBeInTheDocument();
+    expect(screen.getByText('Kaspersky')).toBeInTheDocument();
+    // 상태 배지 · 패턴 종류 꼬리표
+    expect(within(screen.getByRole('table')).getByText('패턴연동')).toBeInTheDocument();
+    expect(screen.getByText('PE')).toBeInTheDocument();
     expect(await screen.findByText('10,000+')).toBeInTheDocument();
     expect(screen.getByText(/약/)).toBeInTheDocument();
     expect(svc.countTachyonSamples).toHaveBeenCalledWith(expect.objectContaining({ date_from: from }), 495793253);
-    expect(screen.getByText('등록일 최신순')).toBeInTheDocument();
+    expect(screen.getByText(/^등록일 최신순/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('쪽 크기')).toBeNull();
     // 이전 · 다음 — 커서로 넘긴다
-    fireEvent.click(screen.getByRole('button', { name: '다음' }));
-    await waitFor(() => expect(svc.listTachyonSamples).toHaveBeenLastCalledWith(expect.anything(), 'c1', 495793253, 50));
+    fireEvent.click(screen.getByRole('button', { name: '다음 쪽' }));
+    await waitFor(() => expect(svc.listTachyonSamples).toHaveBeenLastCalledWith(expect.anything(), 'c1', 495793253, SIZE()));
     expect(svc.countTachyonSamples).toHaveBeenCalledTimes(1);
   });
 
-  it('sends conditions: state, locale, all dates, prefix-less hash, page size', async () => {
+  it('sends conditions: state, locale, all dates, prefix-less hash (page size fits the screen)', async () => {
     renderPage();
     await screen.findByTitle(MD5);
     await screen.findByRole('option', { name: 'CN' });
@@ -93,10 +102,9 @@ describe('Tachyon 샘플 검색', () => {
     fireEvent.change(screen.getByLabelText('Locale'), { target: { value: '3' } });
     fireEvent.click(screen.getByLabelText('전체 날짜'));
     fireEvent.change(screen.getByLabelText('검색어'), { target: { value: MD5 } });
-    fireEvent.change(screen.getByLabelText('쪽 크기'), { target: { value: '100' } });
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
     await waitFor(() =>
-      expect(svc.listTachyonSamples).toHaveBeenLastCalledWith({ q: `hash:${MD5}`, state: 0, locale: 3, date_from: undefined, date_to: undefined }, undefined, undefined, 100),
+      expect(svc.listTachyonSamples).toHaveBeenLastCalledWith({ q: `hash:${MD5}`, state: 0, locale: 3, date_from: undefined, date_to: undefined }, undefined, undefined, SIZE()),
     );
   });
 
@@ -107,7 +115,8 @@ describe('Tachyon 샘플 검색', () => {
     expect(await screen.findByText('2')).toBeInTheDocument();
     expect(screen.queryByLabelText('Locale')).toBeNull();
     expect(svc.countTachyonSamples).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: '다음' })).toBeNull();
+    expect(screen.getByRole('button', { name: '다음 쪽' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '이전 쪽' })).toBeDisabled();
   });
 
   it('408 too_slow shows the 50 seconds banner above the table', async () => {
@@ -115,6 +124,13 @@ describe('Tachyon 샘플 검색', () => {
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('조건이 넓어 50초 안에 끝나지 않았습니다. 조건을 좁혀 주세요.');
     expect(screen.getByText('결과 없음')).toBeInTheDocument();
+  });
+
+  it('empty result shows a one-line hint instead of four letters', async () => {
+    svc.listTachyonSamples.mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByText('조건에 맞는 tachyon 샘플이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('기간을 넓히거나 전체 날짜를 켜 보세요. 진단명은 일부만 넣어도 찾습니다.')).toBeInTheDocument();
   });
 
   it('429 busy shows the busy banner', async () => {
@@ -166,7 +182,7 @@ describe('Tachyon 샘플 검색', () => {
     svc.listTachyonSamples.mockResolvedValue(page([row(77, { pool_kind: 'tachyon' }), white]));
     renderPage();
     const tr = (await screen.findByTitle(WMD5)).closest('tr')!;
-    expect(within(tr).getByText('화이트')).toHaveAttribute('data-pool', 'white');
+    expect(within(tr).getByText('화이트').closest('[data-pool]')).toHaveAttribute('data-pool', 'white');
     expect(within(tr).getAllByText('—').length).toBeGreaterThanOrEqual(5);
     expect(within(tr).queryByText('없음')).toBeNull();
     expect(screen.getAllByText('화이트')).toHaveLength(1);
@@ -193,14 +209,14 @@ describe('Tachyon 샘플 검색', () => {
       row(495625505, { register_date: '2026-12-18', patterns: [{ ...pat, id: 2 }] }),
     ]));
     fireEvent.change(screen.getByLabelText('샘플 상태'), { target: { value: '1' } });
-    expect(screen.getByText('패턴 등록일')).toBeInTheDocument();
+    expect(screen.getByLabelText('패턴 등록일 시작')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '검색' }));
     expect(await screen.findByText('근거 샘플 없음')).toBeInTheDocument();
-    expect(screen.getByText('패턴 등록일 최신순')).toBeInTheDocument();
+    expect(screen.getByText(/^패턴 등록일 최신순/)).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: '패턴 등록일' })).toBeInTheDocument();
     expect(screen.getAllByTitle(MD5)).toHaveLength(2);
     const emptyRow = screen.getByText('근거 샘플 없음').closest('tr')!;
     expect(within(emptyRow).getByRole('button', { name: '받기' })).toBeDisabled();
-    expect(svc.listTachyonSamples).toHaveBeenLastCalledWith(expect.objectContaining({ state: 1 }), undefined, undefined, 50);
+    expect(svc.listTachyonSamples).toHaveBeenLastCalledWith(expect.objectContaining({ state: 1 }), undefined, undefined, SIZE());
   });
 });

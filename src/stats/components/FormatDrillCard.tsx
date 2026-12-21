@@ -1,25 +1,26 @@
-import { useCallback, useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { SearchSelect } from '@common/components/SearchSelect';
 import { useThemeStore } from '@common/stores/themeStore';
 import { useStat } from '../hooks/useStat';
 import { getFormat, getFormatCategory, getFormatSpectype, getTrend } from '../services/statsService';
 import type { ApiView, View } from '../types/stats';
-import { hBarOption } from '../utils/chartOptions';
 import { barSection } from '../utils/csvExport';
 import { toApiView } from '../utils/view';
 import { useCardCsv } from './CardCsv';
-import { ChartCard, ChartState } from './ChartCard';
-import { EChart, chartPalette } from './EChart';
-import type { ChartClickParams } from './EChart';
+import { CardEmpty, ChartCard, SubTitle } from './ChartCard';
+import { RankBars, foldRows } from './RankBars';
+import { toRankRows } from './RankCard';
 import { StatBody } from './StatBody';
-import { TrendPanel } from './TrendTable';
+import { TrendPanel, TrendTable } from './TrendTable';
 
-const H = 360;
-const HALF = 170;
+/** 카드 본문 높이 — 두 칸이 같은 높이로 서고, 넘치면 칸 안에서 내린다 (목업 file_format 카드 368px) */
+const BODY = 324;
+const HALF = 130;
 const LIMIT = 20;
+const HINT = '포맷을 왼쪽에서 누르거나 오른쪽 위에서 고르면 그 포맷의 file_category · file_spectype 이 열립니다.';
 
-/** 4 file_format 별 유입 — 포맷 → file_category · file_spectype 드릴다운 */
+/** 4 file_format 별 유입 — 왼쪽 포맷 막대, 오른쪽은 고르기 전 급상승 표 · 고른 뒤 그 포맷의 file_category · file_spectype */
 export function FormatDrillCard({ view, style }: { view: View; style?: CSSProperties }) {
   const { theme } = useThemeStore();
   const [selected, setSelected] = useState<number | null>(null);
@@ -32,7 +33,7 @@ export function FormatDrillCard({ view, style }: { view: View; style?: CSSProper
       aria-label="포맷"
       value={selected ?? ''}
       onChange={(e) => setSelected(e.target.value === '' ? null : Number(e.target.value))}
-      style={{ minWidth: '160px' }}
+      style={{ minWidth: '150px', height: '28px' }}
     >
       <option value="">전체 포맷</option>
       {(formats.data?.items ?? []).map((f) => (
@@ -43,81 +44,98 @@ export function FormatDrillCard({ view, style }: { view: View; style?: CSSProper
     </SearchSelect>
   );
 
-  const crumb = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: theme.fontSize.sm, color: theme.colors.textMuted, marginBottom: '8px' }}>
-      <button
-        type="button"
-        onClick={() => setSelected(null)}
-        style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: theme.colors.primary, fontSize: theme.fontSize.sm, fontFamily: theme.fontFamily }}
-      >
-        전체 포맷
-      </button>
-      {selected != null && <span style={{ color: theme.colors.text, fontWeight: 600 }}>› {nameOf(selected)}</span>}
-    </div>
+  const col = (children: ReactNode) => (
+    <div style={{ background: theme.colors.surface, minWidth: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>{children}</div>
   );
 
   return (
     <ChartCard title="file_format 별 유입" controls={controls} csvLabel={selected == null ? null : nameOf(selected)} style={style}>
-      {crumb}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px' }}>
-        {rising ? (
-          <TrendPanel fetchTrend={() => getTrend('format', { limit: LIMIT })} deps={[]} height={H} title="file_format" />
-        ) : (
-          <FormatList view={toApiView(view)} onSelect={setSelected} color={theme.colors.primary} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '1px', background: theme.colors.border, height: `${BODY}px` }}>
+        {col(
+          rising ? (
+            <TrendPanel fetchTrend={() => getTrend('format', { limit: LIMIT })} deps={[]} height={BODY - 60} />
+          ) : (
+            <FormatList view={toApiView(view)} selected={selected} onSelect={setSelected} />
+          ),
         )}
-        {selected == null ? (
-          <ChartState height={H}>포맷을 선택하면 세부 분포가 열립니다</ChartState>
-        ) : rising ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <TrendPanel fetchTrend={() => getTrend('category', { format: selected, limit: LIMIT })} deps={[selected]} height={HALF} title="file_category" />
-            <TrendPanel fetchTrend={() => getTrend('spectype', { format: selected, limit: LIMIT })} deps={[selected]} height={HALF} title="file_spectype" />
-          </div>
-        ) : (
-          <FormatDetail formatId={selected} view={toApiView(view)} color={chartPalette(theme)[1]} />
+        {col(
+          selected == null ? (
+            rising ? (
+              <CardEmpty title="포맷을 고르면 그 포맷의 급상승이 열립니다" hint="오른쪽 위에서 포맷을 고르세요." height={BODY} />
+            ) : (
+              <RisingPreview />
+            )
+          ) : rising ? (
+            <>
+              <TrendPanel fetchTrend={() => getTrend('category', { format: selected, limit: LIMIT })} deps={[selected]} height={HALF} title={`${nameOf(selected)} — file_category`} />
+              <TrendPanel fetchTrend={() => getTrend('spectype', { format: selected, limit: LIMIT })} deps={[selected]} height={HALF} title={`${nameOf(selected)} — file_spectype`} />
+            </>
+          ) : (
+            <FormatDetail formatId={selected} name={nameOf(selected)} view={toApiView(view)} />
+          ),
         )}
       </div>
     </ChartCard>
   );
 }
 
-function FormatList({ view, onSelect, color }: { view: ApiView; onSelect: (id: number) => void; color: string }) {
-  const { theme } = useThemeStore();
+function FormatList({ view, selected, onSelect }: { view: ApiView; selected: number | null; onSelect: (id: number) => void }) {
   const state = useStat(() => getFormat(view, 8), [view]);
   useCardCsv(state.data, (d) => barSection(d.items, d.others, 'file_format'));
-  const option = useMemo(() => (state.data ? hBarOption(theme, state.data.items, color, 120) : null), [state.data, theme, color]);
-  const handleClick = useCallback(
-    (p: ChartClickParams) => {
-      const id = (p.data as { id?: number } | null)?.id;
-      if (id != null) onSelect(id);
-    },
-    [onSelect],
-  );
   return (
-    <StatBody state={state} height={H} isEmpty={(d) => d.items.length === 0}>
-      {() => option && <EChart option={option} height={H} onClick={handleClick} />}
+    <StatBody state={state} height={BODY} isEmpty={(d) => d.items.length === 0}>
+      {(d) => <RankBars rows={toRankRows(d.items)} others={d.others} labelWidth={110} selectedKey={selected} onSelect={(k) => onSelect(Number(k))} />}
     </StatBody>
   );
 }
 
-function FormatDetail({ formatId, view, color }: { formatId: number; view: ApiView; color: string }) {
+/** 포맷을 고르기 전 오른쪽 — 이번 주 file_format 급상승 · 새로 나타남 상위 5 + 안내 (CSV 에는 넣지 않는다) */
+function RisingPreview() {
   const { theme } = useThemeStore();
+  const state = useStat(() => getTrend('format', { limit: LIMIT }), []);
+  const d = state.data;
+  const items = d ? [...d.rising, ...d.new].slice(0, 5) : [];
+  const win = d?.window ? `${d.window.cur.from} ~ ${d.window.cur.to.slice(5)}, 지난주와 견줌` : '';
+  return (
+    <>
+      <SubTitle>
+        급상승 · 새로 나타남 {win && <span style={{ fontWeight: 400, color: theme.colors.textMuted }}>— {win}</span>}
+      </SubTitle>
+      {state.loading ? null : d && d.computed_date != null && items.length > 0 ? (
+        <div style={{ padding: '8px 16px 0' }}>
+          <TrendTable items={items} nameLabel="file_format" numbered />
+        </div>
+      ) : (
+        <div style={{ padding: '8px 16px 0', fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>
+          {d && d.computed_date == null ? '급상승은 일일 집계 후 표시됩니다.' : '이번 주에 크게 는 포맷이 없습니다.'}
+        </div>
+      )}
+      <div style={{ padding: '12px 16px', fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>{HINT}</div>
+    </>
+  );
+}
+
+function FormatDetail({ formatId, name, view }: { formatId: number; name: string; view: ApiView }) {
   const category = useStat(() => getFormatCategory(formatId, view), [formatId, view]);
   const spectype = useStat(() => getFormatSpectype(formatId, view, 10), [formatId, view]);
   useCardCsv(category.data, (d) => barSection(d.items, d.others, 'file_category'));
   useCardCsv(spectype.data, (d) => barSection(d.items, d.others, 'file_spectype'));
-  const catOption = useMemo(() => (category.data ? hBarOption(theme, category.data.items, color, 120) : null), [category.data, theme, color]);
-  const specOption = useMemo(() => (spectype.data ? hBarOption(theme, spectype.data.items, color, 120) : null), [spectype.data, theme, color]);
-  const sub = (text: string) => <span style={{ fontSize: theme.fontSize.sm, fontWeight: 600, color: theme.colors.textMuted }}>{text}</span>;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
-      {sub('file_category')}
+    <>
+      <SubTitle>{name} — file_category</SubTitle>
       <StatBody state={category} height={HALF} isEmpty={(d) => d.items.length === 0}>
-        {() => catOption && <EChart option={catOption} height={HALF} />}
+        {(d) => {
+          const f = foldRows(toRankRows(d.items), d.others, 5);
+          return <RankBars rows={f.rows} others={f.others} labelWidth={96} />;
+        }}
       </StatBody>
-      {sub('file_spectype TOP 10')}
+      <SubTitle>{name} — file_spectype</SubTitle>
       <StatBody state={spectype} height={HALF} isEmpty={(d) => d.items.length === 0}>
-        {() => specOption && <EChart option={specOption} height={HALF} />}
+        {(d) => {
+          const f = foldRows(toRankRows(d.items), d.others, 5);
+          return <RankBars rows={f.rows} others={f.others} labelWidth={96} />;
+        }}
       </StatBody>
-    </div>
+    </>
   );
 }

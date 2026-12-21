@@ -15,58 +15,16 @@ export interface StackSeries {
   color: string;
 }
 
-const valueLabel = (theme: Theme) => ({
-  show: true,
-  position: 'right' as const,
-  color: theme.colors.textMuted,
-  fontSize: 10,
-  formatter: ({ value }: { value: number }) => value.toLocaleString(),
-});
-
 /** 막대 항목 이름 — locale 은 "China (CN)" 처럼 전체 이름을 앞에 (툴팁 · CSV 공통) */
 export function barItemLabel(it: BarItem): string {
   return it.full_name ? `${it.full_name} (${it.name})` : it.name;
-}
-
-/** TOP-N 수평 막대. 큰 값이 위(ECharts 는 아래→위라 오름차순 정렬). data 에 id 를 실어 클릭에 쓴다 */
-export function hBarOption(theme: Theme, items: BarItem[], color: string, labelWidth = 80): EChartsCoreOption {
-  const sorted = [...items].sort((a, b) => a.count - b.count);
-  return {
-    ...baseChartOption(theme),
-    tooltip: {
-      ...(baseChartOption(theme).tooltip as object),
-      formatter: (ps: Array<{ dataIndex: number }> | { dataIndex: number }) => {
-        const p = Array.isArray(ps) ? ps[0] : ps;
-        const it = sorted[p.dataIndex];
-        if (!it) return '';
-        return `${barItemLabel(it)}<br/>${it.count.toLocaleString()}`;
-      },
-    },
-    grid: { left: labelWidth + 16, right: 56, top: 8, bottom: 24 },
-    xAxis: { type: 'value', ...axisStyle(theme) },
-    yAxis: {
-      type: 'category',
-      data: sorted.map((b) => b.name),
-      ...axisStyle(theme),
-      axisLabel: { color: theme.colors.textMuted, fontSize: 11, width: labelWidth, overflow: 'truncate' },
-    },
-    series: [
-      {
-        type: 'bar',
-        data: sorted.map((b) => ({ value: b.count, id: b.id })),
-        itemStyle: { color, borderRadius: [0, 3, 3, 0] },
-        barMaxWidth: 18,
-        label: valueLabel(theme),
-      },
-    ],
-  };
 }
 
 /** 세로 막대 (시간대 · 크기 구간 · 진단율 구간) */
 export function vBarOption(theme: Theme, labels: string[], values: number[], color: string, rotate = 0): EChartsCoreOption {
   return {
     ...baseChartOption(theme),
-    grid: { left: 48, right: 16, top: 16, bottom: rotate ? 48 : 28 },
+    grid: { left: 8, right: 8, top: 12, bottom: 4, containLabel: true },
     xAxis: {
       type: 'category',
       data: labels,
@@ -74,7 +32,7 @@ export function vBarOption(theme: Theme, labels: string[], values: number[], col
       axisLabel: { color: theme.colors.textMuted, fontSize: 11, rotate },
     },
     yAxis: { type: 'value', ...axisStyle(theme) },
-    series: [{ type: 'bar', data: values, itemStyle: { color, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 28 }],
+    series: [{ type: 'bar', data: values, itemStyle: { color, borderRadius: [2, 2, 0, 0] }, barMaxWidth: 28 }],
   };
 }
 
@@ -83,17 +41,18 @@ export function stackedBarOption(
   theme: Theme,
   labels: string[],
   series: StackSeries[],
-  opts: { horizontal?: boolean; endLabels?: string[]; labelWidth?: number } = {},
+  opts: { horizontal?: boolean; endLabels?: string[]; labelWidth?: number; legend?: boolean } = {},
 ): EChartsCoreOption {
-  const { horizontal = false, endLabels, labelWidth = 80 } = opts;
+  const { horizontal = false, endLabels, labelWidth = 80, legend = true } = opts;
   const category = { type: 'category', data: labels, ...axisStyle(theme) };
   const value = { type: 'value', ...axisStyle(theme) };
   return {
     ...baseChartOption(theme),
-    legend: { top: 0, right: 0, textStyle: { color: theme.colors.textMuted, fontSize: 11 } },
+    // 범례는 카드 머리에 따로 둘 수 있다 (legend: false)
+    legend: { show: legend, top: 0, right: 0, textStyle: { color: theme.colors.textMuted, fontSize: 11 } },
     grid: horizontal
-      ? { left: labelWidth + 16, right: endLabels ? 88 : 24, top: 28, bottom: 24 }
-      : { left: 48, right: 16, top: 32, bottom: 28 },
+      ? { left: labelWidth + 16, right: endLabels ? 88 : 24, top: legend ? 28 : 8, bottom: 24 }
+      : { left: 8, right: 8, top: legend ? 32 : 12, bottom: 4, containLabel: true },
     xAxis: horizontal ? value : category,
     yAxis: horizontal ? category : value,
     series: series.map((s, i) => ({

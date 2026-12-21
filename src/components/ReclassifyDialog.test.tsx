@@ -43,6 +43,7 @@ describe('ReclassifyDialog', () => {
     expect(screen.getByText('세부 타입')).toBeInTheDocument();
     expect(screen.getByText('MSVC 19').closest('tr')).toHaveAttribute('data-changed', 'true');
     expect(screen.getByText(/바뀌는 칸 1개/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '취소' })).toHaveFocus(); // 첫 포커스는 취소
     fireEvent.click(screen.getByRole('button', { name: '적용' }));
     await waitFor(() => expect(onApplied).toHaveBeenCalled());
     expect(svc.applyReclassify).toHaveBeenCalledWith([{ pool_kind: 'malware', id: 1, type: { ...t, compiler: 120 } }]);
@@ -67,8 +68,13 @@ describe('ReclassifyDialog', () => {
     expect(svc.previewReclassify).toHaveBeenCalledTimes(2);
     expect(svc.previewReclassify.mock.calls[0][0]).toHaveLength(5);
     expect(svc.previewReclassify.mock.calls[1][0]).toHaveLength(2);
-    expect(screen.getByText('MSVC → MSVC 19')).toBeInTheDocument();
+    // 지금 → 새 값 (새 값은 굵게)
+    expect(screen.getByText('MSVC 19').closest('td')).toHaveTextContent('MSVC → MSVC 19');
     expect(screen.getAllByText('바뀌는 칸 없음')).toHaveLength(6);
+    // 머리 체크 — 바뀌는 줄 모두 끄고 다시 켬
+    fireEvent.click(screen.getByRole('checkbox', { name: '바뀌는 줄 모두 적용' }));
+    expect(screen.getByRole('button', { name: '적용 (0)' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '바뀌는 줄 모두 적용' }));
     fireEvent.click(screen.getByRole('button', { name: '적용 (1)' }));
     await waitFor(() => expect(svc.applyReclassify).toHaveBeenCalledTimes(1));
     expect(svc.applyReclassify.mock.calls[0][0]).toEqual([{ pool_kind: 'malware', id: 2, type: { ...t, compiler: 120 } }]);

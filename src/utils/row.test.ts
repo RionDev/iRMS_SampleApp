@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnInfo } from "../types/exclude";
-import { cellText, checkCell, formErrors, toBody, toForm } from "./row";
+import { cellText, checkCell, columnWidth, fieldHint, formErrors, isNumberColumn, toBody, toForm } from "./row";
 
 const col = (over: Partial<ColumnInfo>): ColumnInfo => ({
   name: "x", kind: "str", label: "x", max_length: null, max: null, nullable: false, lookup: null, readonly: false, default: null, ...over,
@@ -45,5 +45,16 @@ describe("row", () => {
     expect(cellText(COLS[1], 9, lookups)).toBe("9");
     expect(cellText(COLS[1], null, lookups)).toBe("NULL");
     expect(cellText(COLS[2], 0, lookups)).toBe("0");
+  });
+
+  it("칸 폭 · 정렬 · 입력 안내", () => {
+    expect(columnWidth(COLS[0], "id")).toBe("80px");
+    expect(columnWidth(col({ kind: "md5" }), "id")).toBe("300px");
+    expect(columnWidth(COLS[3], "id")).toBe("100px");
+    expect(columnWidth(COLS[4], "id")).toBeUndefined();
+    expect(isNumberColumn(COLS[0])).toBe(true);
+    expect(isNumberColumn(COLS[1])).toBe(false);
+    expect(fieldHint(col({ kind: "md5" }))).toBe("32자리 hex");
+    expect(fieldHint(COLS[4])).toBe("5자 이하 · 빈칸 = NULL");
   });
 });

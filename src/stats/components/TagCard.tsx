@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Chips } from '@common/components/Chips';
 import { getTag, getTrend } from '../services/statsService';
 import type { TagGroup, View } from '../types/stats';
 import { RankCard } from './RankCard';
-import { SegmentedToggle } from './SegmentedToggle';
 
 const LIMIT = 20;
 
@@ -19,7 +19,8 @@ export function TagCard({ view, style }: { view: View; style?: CSSProperties }) 
       deps={[group]}
       csvLabel={group === 'cve' ? 'CVE' : '일반'}
       controls={
-        <SegmentedToggle<TagGroup>
+        <Chips<TagGroup>
+          size="sm"
           options={[
             { value: 'general', label: '일반' },
             { value: 'cve', label: 'CVE' },
@@ -29,8 +30,9 @@ export function TagCard({ view, style }: { view: View; style?: CSSProperties }) 
           ariaLabel="태그 그룹"
         />
       }
-      labelWidth={160}
-      height={400}
+      labelWidth={180}
+      show={15}
+      height={384}
       style={style}
     />
   );

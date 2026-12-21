@@ -69,3 +69,23 @@ export function cellText(col: ColumnInfo, value: Cell, lookups: Record<string, L
   }
   return String(value);
 }
+
+/** 표 칸 폭 — 번호(pk · uint) 80, md5 300, enable(bool) 100, 글자 칸은 남는 폭 */
+export function columnWidth(col: ColumnInfo, pk: string): string | undefined {
+  if (col.kind === "md5") return "300px";
+  if (col.kind === "bool") return "100px";
+  if (col.name === pk || col.kind === "uint") return "80px";
+  return undefined;
+}
+
+/** 번호 칸은 오른쪽 정렬 */
+export function isNumberColumn(col: ColumnInfo): boolean {
+  return col.kind === "uint" && !col.lookup;
+}
+
+/** 칸 입력 안내 — md5 는 32자리 hex, 글자 칸은 길이, NULL 이 되는 칸은 빈칸 = NULL */
+export function fieldHint(col: ColumnInfo): string {
+  return [col.kind === "md5" ? "32자리 hex" : null, col.max_length && col.kind === "str" ? `${col.max_length}자 이하` : null, col.nullable ? "빈칸 = NULL" : null]
+    .filter(Boolean)
+    .join(" · ");
+}

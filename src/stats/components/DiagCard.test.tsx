@@ -50,7 +50,7 @@ describe('DiagCard', () => {
   it('급상승 모드: 벤더 목록 로딩 중에는 로딩 문구', async () => {
     vi.mocked(svc.getVendorDetection).mockImplementation(() => new Promise(() => undefined));
     render(<DiagCard view="rising" />);
-    expect(await screen.findByText('로딩 중...')).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
     expect(svc.getTrend).not.toHaveBeenCalled();
   });
 

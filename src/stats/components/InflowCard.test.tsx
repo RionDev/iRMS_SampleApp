@@ -30,6 +30,13 @@ describe('InflowCard', () => {
     vi.mocked(svc.getInflowHeatmap).mockResolvedValue({ ...env('week'), cells: [[1]] } as never);
   });
 
+  it('처음엔 글자 대신 흐린 자리', () => {
+    vi.mocked(svc.getInflowToday).mockImplementation(() => new Promise(() => undefined));
+    render(<InflowCard view="today" />);
+    expect(screen.getByRole('status', { name: '불러오는 중' })).toBeInTheDocument();
+    expect(screen.queryByText(/로딩/)).toBeNull();
+  });
+
   it('today → 시간별만', async () => {
     render(<InflowCard view="today" />);
     await screen.findByTestId('echart');
@@ -59,6 +66,9 @@ describe('InflowCard', () => {
   it('total → 월별', async () => {
     render(<InflowCard view="total" />);
     await screen.findByTestId('echart');
+    expect(screen.getByText('유입 추이')).toBeInTheDocument();
+    expect(screen.getByText('달별')).toBeInTheDocument();
+    expect(screen.getByText('Black')).toBeInTheDocument();
     expect(svc.getInflow).toHaveBeenCalledWith('total');
     expect(svc.getInflowHeatmap).not.toHaveBeenCalled();
   });

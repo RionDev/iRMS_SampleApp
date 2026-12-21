@@ -1,10 +1,6 @@
 import axios from 'axios';
 import type { TachyonQuery, TachyonSampleCount } from '../types/tachyon';
 
-/** 쪽 크기 고르기 (BE 상한 100) */
-export const PAGE_SIZES = [20, 50, 100] as const;
-export const DEFAULT_PAGE_SIZE = 50;
-
 /** 408 too_slow — 서버가 50초(SAMPLE_TACHYON_QUERY_TIMEOUT)에서 끊었다 */
 export const TOO_SLOW = '조건이 넓어 50초 안에 끝나지 않았습니다. 조건을 좁혀 주세요.';
 /** 429 busy — 동시 실행 자리가 없다 */
@@ -78,6 +74,15 @@ export function countText(c: TachyonSampleCount | 'failed' | null): string | nul
   if (c === null) return null;
   if (c === 'failed' || c.total === null) return '?';
   return `${c.total.toLocaleString()}${c.total_capped ? '+' : ''}`;
+}
+
+/** 샘플 상태 배지 색 — 패턴연동 success · 등록실패 danger · 예외샘플 warning · 그 밖(샘플보관 · 기간만료 …) muted */
+export function stateTone(state: number | null, name: string | null): 'success' | 'danger' | 'warning' | 'muted' {
+  if (state === LINKED_STATE) return 'success';
+  const n = (name ?? '').replace(/\s/g, '');
+  if (n.includes('등록실패')) return 'danger';
+  if (n.includes('예외샘플')) return 'warning';
+  return 'muted';
 }
 
 /** 상태 1(패턴연동)은 NEO 처럼 패턴에서 출발 — 기간 · 정렬이 패턴 등록일 */

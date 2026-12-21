@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { ViewSelector } from '../components/ViewSelector';
+import { Chips } from '@common/components/Chips';
+import { VIEWS } from '../utils/view';
 import { useView } from './useView';
 
 function Probe() {
@@ -10,7 +11,7 @@ function Probe() {
   const location = useLocation();
   return (
     <>
-      <ViewSelector view={view} onChange={setView} />
+      <Chips options={VIEWS} value={view} onChange={setView} ariaLabel="기간" />
       <span data-testid="search">{location.search}</span>
     </>
   );
@@ -23,7 +24,7 @@ const renderAt = (url: string) =>
     </MemoryRouter>,
   );
 
-describe('useView + ViewSelector', () => {
+describe('useView + 기간 칩', () => {
   it('잘못된 ?view= 는 week 로 고친다', async () => {
     renderAt('/inflow?view=bogus');
     await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('?view=week'));

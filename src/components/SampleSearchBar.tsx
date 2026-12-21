@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { Button } from '@common/components/Button';
+import { Icon } from '@common/components/Icon';
+import { SearchBar } from '@common/components/SearchBar';
 import { SearchInput } from '@common/components/SearchInput';
 import { SearchSelect } from '@common/components/SearchSelect';
+import { LAYOUT } from '@common/hooks/useFixedPageSize';
 import { useThemeStore } from '@common/stores/themeStore';
 import type { FilterMeta, FilterOption, SearchRequest } from '../types/sample';
 import { MULTI_SEARCH_MAX } from '../types/sample';
@@ -13,11 +16,14 @@ import {
   upsertModifierToken,
   type DictModifierKey,
 } from '../utils/searchQuery';
+import { MONO } from './ui';
 
-/** 검색바(1행) 고정 높이 — useFixedPageSize overhead 계산용 */
-export const SAMPLE_SEARCHBAR_H = 72;
-/** 필터 패널 확장 시 높이 (선택 2행 + 진단율/등록일 1행 추가) */
-export const SAMPLE_SEARCHBAR_EXPANDED_H = 212;
+/** 검색 줄(표 카드 맨 위) 높이 — common SearchBar 와 같은 56 */
+export const SAMPLE_SEARCHBAR_H = LAYOUT.SEARCHBAR_H;
+/** 필터 판 높이 — 위아래 여백 12 · 32px 3줄 · 줄 간격 8 · 아래 선 1 */
+const FILTER_PANEL_H = 12 + 32 * 3 + 8 * 2 + 12 + 1;
+/** 필터를 펼쳤을 때 검색 줄 + 필터 판 높이 — SearchPage overhead 보정용 */
+export const SAMPLE_SEARCHBAR_EXPANDED_H = SAMPLE_SEARCHBAR_H + FILTER_PANEL_H;
 
 /** 도움말 섹션당 한 번에 보여줄 값 칩 수 (로케일 등 사전이 커서 제한) */
 const HELP_CHIP_LIMIT = 30;
@@ -26,35 +32,29 @@ interface SampleSearchBarProps {
   /** GET /meta/filters 응답 (로딩 전 null — 필터 문법 사용 시 안내) */
   meta: FilterMeta | null;
   onSearch: (req: SearchRequest) => void;
-  /** 필터 패널 확장 여부 변경 알림 — 부모의 useFixedPageSize overhead 보정용 */
+  /** 필터 판 펼침 여부 변경 알림 — 부모의 overhead 보정 · 결과 줄 안내용 */
   onExpandChange?: (expanded: boolean) => void;
-  /** 외부 주입 검색 (예: 태그 뱃지 클릭) — seq 가 바뀔 때마다 text 로 교체 후 즉시 검색 */
+  /** 외부 주입 검색 (예: 태그 꼬리표 클릭) — seq 가 바뀔 때마다 text 로 교체 후 즉시 검색 */
   inject?: { text: string; seq: number } | null;
 }
 
-/** 사전 필터 섹션 정의 — 필터 패널 select 행/도움말 팝오버 공용 (short: 좁은 select 용) */
-const DICT_SECTIONS: { key: keyof typeof DICT_MODIFIERS; label: string; short?: string }[] = [
+/** 사전 필터 섹션 정의 — 필터 판 select / 문법 상자 공용 (short: 필터 판 select 이름) */
+const DICT_SECTIONS: { key: keyof typeof DICT_MODIFIERS; label: string; short: string }[] = [
   { key: 'format', label: '파일 포맷', short: '포맷' },
   { key: 'category', label: '파일 타입 분류', short: '분류' },
-  { key: 'spectype', label: '세부 타입' },
-  { key: 'compiler', label: '컴파일러' },
-  { key: 'linker', label: '링커' },
-  { key: 'library', label: '라이브러리' },
-  { key: 'crypter', label: '크립터' },
-  { key: 'overlay', label: '오버레이' },
-  { key: 'resource', label: '리소스' },
-  { key: 'pool', label: '풀' },
-  { key: 'locale', label: '로케일' },
+  { key: 'spectype', label: '세부 타입', short: '세부 타입' },
+  { key: 'compiler', label: '컴파일러', short: '컴파일러' },
+  { key: 'linker', label: '링커', short: '링커' },
+  { key: 'library', label: '라이브러리', short: '라이브러리' },
+  { key: 'crypter', label: '크립터', short: '크립터' },
+  { key: 'overlay', label: '오버레이', short: '오버레이' },
+  { key: 'resource', label: '리소스', short: '리소스' },
+  { key: 'pool', label: '풀', short: '풀' },
+  { key: 'locale', label: '로케일', short: '로케일' },
   { key: 'source', label: '수집 소스', short: '소스' },
   { key: 'vendor', label: '진단 벤더', short: '벤더' },
-  { key: 'tag', label: '태그' },
+  { key: 'tag', label: '태그', short: '태그' },
   { key: 'label', label: '위협 유형 (VT 라벨)', short: '위협 유형' },
-];
-
-/** 필터 패널 select 배치 — 1행: 파일 타입 관련 9종(좁게), 2행: 나머지 6종 */
-const PANEL_ROWS = [
-  { sections: DICT_SECTIONS.slice(0, 9), minWidth: '76px' },
-  { sections: DICT_SECTIONS.slice(9), minWidth: '104px' },
 ];
 
 /** 특수 값(미분류/실패류)은 이름순에 묻히지 않게 목록 최상단으로 올린다 */
@@ -73,19 +73,18 @@ function sortSpecialFirst(options: FilterOption[]): FilterOption[] {
   });
 }
 
+/** 필터 판 select — 고른 값도 "포맷: PE64" 처럼 이름이 붙어 보이게 옵션마다 이름을 앞에 둔다 */
 function FilterSelect({
   value,
-  placeholder,
+  name,
   options,
   isLocale,
-  minWidth = '104px',
   onChange,
 }: {
   value: string;
-  placeholder: string;
+  name: string;
   options: FilterOption[] | undefined;
   isLocale?: boolean;
-  minWidth?: string;
   onChange: (value: string) => void;
 }) {
   return (
@@ -93,22 +92,33 @@ function FilterSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={!options}
-      title={placeholder}
-      style={{ minWidth, flex: 1 }}
+      aria-label={name}
+      title={name}
+      style={{ gridColumn: 'span 2', width: '100%', minWidth: 0 }}
     >
-      <option value="">{placeholder} 전체</option>
+      <option value="">{name}: 전체</option>
       {options &&
         sortSpecialFirst(options).map((o) => (
           <option key={o.id} value={o.id}>
-            {isLocale && o.label ? `${o.label} — ${o.name}` : o.name}
+            {name}: {isLocale && o.label ? `${o.label} — ${o.name}` : o.name}
           </option>
         ))}
     </SearchSelect>
   );
 }
 
+/** 깔때기 그림 (common Icon 에 없어 직접) */
+function FunnelIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ display: 'block' }}>
+      <polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3" />
+    </svg>
+  );
+}
+
 export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: SampleSearchBarProps) {
-  const { theme, isDarkMode } = useThemeStore();
+  const { theme } = useThemeStore();
+  const c = theme.colors;
   const [q, setQ] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -141,33 +151,31 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
     : !q.trim()
       ? ''
       : isMulti
-        ? `멀티 해시 검색 (${hashes.valid.length}개${
+        ? `해시 여러 개 검색 (${hashes.valid.length}개${
             hashes.invalid.length > 0 ? ` · 무시 ${hashes.invalid.length}` : ''
           })${parsed.modifierCount > 0 ? ' — 필터 미적용' : ''}`
         : hashType
           ? `해시 검색 (${hashType.toUpperCase()})${filterSuffix}`
           : isDiagname
             ? `진단명 검색 (부분일치)${filterSuffix}`
-            : `필터 검색 (${parsed.modifierCount}개)`;
+            : `필터 ${parsed.modifierCount}`;
 
   const hintColor = hasError
-    ? theme.colors.danger
+    ? c.dangerSoftText
     : isMulti && parsed.modifierCount > 0
-      ? theme.colors.warning
-      : isMulti
-        ? theme.colors.primary
-        : theme.colors.textMuted;
+      ? c.warningSoftText
+      : c.textMuted;
 
   const setFilterPanel = (open: boolean) => {
     setFilterOpen(open);
     onExpandChange?.(open);
   };
 
-  // ESC 로 도움말 팝오버/필터 패널 닫기
+  // ESC 로 문법 상자 / 필터 판 닫기
   useEffect(() => {
     if (!helpOpen && !filterOpen) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || document.body.dataset.modalOpen) return;
       setHelpOpen(false);
       setFilterOpen(false);
       onExpandChange?.(false);
@@ -192,11 +200,6 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
         match: isDiagname ? 'substring' : undefined,
       },
     });
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    doSubmit();
   };
 
   // 외부 주입 검색 — q 교체 후 리렌더로 parsed 가 갱신된 다음 제출한다
@@ -227,12 +230,12 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
     setQ(input.value.slice(0, start) + normalized + input.value.slice(end));
   };
 
-  /** 도움말에서 값 클릭 → 검색창 끝에 토큰 추가 */
+  /** 문법 상자에서 값 클릭 → 검색창 끝에 토큰 추가 */
   const appendToken = (token: string) => {
     setQ((prev) => (prev.trim() ? `${prev.trim()} ${token}` : token));
   };
 
-  // ── 필터 패널 (드롭다운/입력) ↔ 검색어 토큰 동기화 ──
+  // ── 필터 판 (select/입력) ↔ 검색어 토큰 동기화 ──
   const f = parsed.filters;
 
   const setDict = (key: DictModifierKey, idStr: string) => {
@@ -269,45 +272,31 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
     );
   };
 
-  const codeStyle = {
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-    fontSize: theme.fontSize.sm,
-    backgroundColor: isDarkMode ? theme.colors.pageBackground : theme.colors.surfaceMuted,
-    borderRadius: theme.radius.sm,
-    padding: '1px 5px',
-  } as const;
+  const code = (t: ReactNode) => (
+    <code style={{ fontFamily: MONO, fontSize: '12px', background: c.surfaceMuted, color: c.text, borderRadius: theme.radius.sm, padding: '0 4px' }}>{t}</code>
+  );
+  const rangeLabel = (t: string) => <span style={{ flex: 'none', fontSize: theme.fontSize.sm, color: c.textSecondary, whiteSpace: 'nowrap' }}>{t}</span>;
+  const tilde = <span style={{ flex: 'none', color: c.textMuted }}>~</span>;
+  const barH = filterOpen ? SAMPLE_SEARCHBAR_EXPANDED_H : SAMPLE_SEARCHBAR_H;
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        backgroundColor: theme.colors.surface,
-        height: `${filterOpen ? SAMPLE_SEARCHBAR_EXPANDED_H : SAMPLE_SEARCHBAR_H}px`,
-        padding: '16px 24px',
-        borderRadius: theme.radius.md,
-        border: `1px solid ${theme.colors.border}`,
-        boxShadow: theme.shadow.card,
-        marginBottom: '16px',
-        boxSizing: 'border-box',
-        flexShrink: 0,
-        transition: 'height 150ms ease',
-        overflow: 'visible',
-      }}
-    >
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <SearchInput
-            data-guide="sample-query"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onPaste={handlePaste}
-            placeholder='해시(여러 개 가능)/진단명 — 필터: label:trojan tag:stealer format:exe ratio:30..70'
-            style={{ flex: 1, minWidth: '280px' }}
-          />
+    <div style={{ position: 'relative', flexShrink: 0 }}>
+      <SearchBar inCard onSearch={doSubmit}>
+        <SearchInput
+          data-guide="sample-query"
+          aria-label="검색어"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onPaste={handlePaste}
+          placeholder="해시(여러 개 가능) · 진단명 · 필터 — label:trojan tag:stealer format:exe ratio:30..70"
+          // 검색 줄의 남는 폭을 모두 가져간다 (SearchBar 안쪽 묶음이 남는 폭까지 줄어든다)
+          style={{ flex: '1 1 auto', width: '100vw', minWidth: '280px' }}
+        />
+        {hint && (
           <span
             title={hint}
             style={{
-              maxWidth: '320px',
+              maxWidth: '300px',
               flexShrink: 0,
               fontSize: theme.fontSize.sm,
               color: hintColor,
@@ -318,163 +307,119 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
           >
             {hint}
           </span>
-          <span
-            aria-hidden
-            style={{
-              width: '1px',
-              height: '24px',
-              backgroundColor: theme.colors.border,
-              margin: '0 4px',
-            }}
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setFilterPanel(!filterOpen);
-              setHelpOpen(false);
-            }}
-            data-guide="sample-filter"
-            title="필터 선택 패널"
-            aria-label="필터 선택 패널"
-            aria-expanded={filterOpen}
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ display: 'block' }}
-              aria-hidden
-            >
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-            </svg>
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setHelpOpen((v) => !v);
-              setFilterPanel(false);
-            }}
-            data-guide="sample-help"
-            title="필터 문법 도움말"
-            aria-expanded={helpOpen}
-          >
-            ?
-          </Button>
-          <Button type="submit" disabled={hasError}>
-            검색
-          </Button>
-        </div>
-
-        {/* 필터 선택 행 — 선택하면 검색어에 key:값 토큰이 삽입/교체된다 (블럭 확장) */}
-        {filterOpen && (
-          <>
-            {PANEL_ROWS.map((row, i) => (
-              <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                {row.sections.map(({ key, label, short }) => (
-                  <FilterSelect
-                    key={key}
-                    placeholder={short ?? label}
-                    value={dictValue(key)}
-                    options={meta?.[DICT_MODIFIERS[key]]}
-                    isLocale={key === 'locale'}
-                    minWidth={row.minWidth}
-                    onChange={(v) => setDict(key, v)}
-                  />
-                ))}
-              </div>
-            ))}
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-              <span
-                style={{
-                  fontSize: theme.fontSize.sm,
-                  fontWeight: 600,
-                  color: theme.colors.textMuted,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                진단율 (%)
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <SearchInput
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={ratioMin}
-                  onChange={(e) => setRatio(e.target.value, ratioMax)}
-                  placeholder="0"
-                  title="진단율 하한"
-                  style={{ minWidth: '72px', width: '72px', textAlign: 'center' }}
-                />
-                <span style={{ color: theme.colors.textMuted }}>~</span>
-                <SearchInput
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={ratioMax}
-                  onChange={(e) => setRatio(ratioMin, e.target.value)}
-                  placeholder="100"
-                  title="진단율 상한"
-                  style={{ minWidth: '72px', width: '72px', textAlign: 'center' }}
-                />
-              </span>
-              <span
-                aria-hidden
-                style={{
-                  width: '1px',
-                  height: '24px',
-                  backgroundColor: theme.colors.border,
-                  margin: '0 4px',
-                }}
-              />
-              <span
-                style={{
-                  fontSize: theme.fontSize.sm,
-                  fontWeight: 600,
-                  color: theme.colors.textMuted,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                등록일
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <SearchInput
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDates(e.target.value, dateTo)}
-                  title="등록일 시작"
-                  style={{ minWidth: '164px', width: '164px' }}
-                />
-                <span style={{ color: theme.colors.textMuted }}>~</span>
-                <SearchInput
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDates(dateFrom, e.target.value)}
-                  title="등록일 끝"
-                  style={{ minWidth: '164px', width: '164px' }}
-                />
-              </span>
-              <span style={{ marginLeft: 'auto', fontSize: theme.fontSize.sm, color: theme.colors.textMuted }}>
-                선택하면 검색어에 <span style={codeStyle}>key:값</span> 으로 반영됩니다
-              </span>
-            </div>
-          </>
         )}
-      </form>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setFilterPanel(!filterOpen);
+            setHelpOpen(false);
+          }}
+          data-guide="sample-filter"
+          title="필터를 골라 검색창에 넣습니다"
+          aria-expanded={filterOpen}
+        >
+          <FunnelIcon />
+          {filterOpen ? '필터 접기' : '필터'}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          icon="help"
+          onClick={() => {
+            setHelpOpen((v) => !v);
+            setFilterPanel(false);
+          }}
+          data-guide="sample-help"
+          title="필터 문법 도움말"
+          aria-expanded={helpOpen}
+        >
+          문법
+        </Button>
+      </SearchBar>
 
-      {/* 검색바 아래 오버레이 스택: 오류 안내 / 도움말 */}
+      {/* 필터 판 — 고르면 검색어에 key:값 토큰이 들어가거나 바뀐다. 15개를 6칸 3줄 + 진단율 · 등록일 */}
+      {filterOpen && (
+        <div
+          style={{
+            height: `${FILTER_PANEL_H}px`,
+            boxSizing: 'border-box',
+            padding: '12px 16px',
+            borderBottom: `1px solid ${c.border}`,
+            background: c.tableHead,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+            gridAutoRows: '32px',
+            gap: '8px',
+            alignItems: 'center',
+          }}
+        >
+          {DICT_SECTIONS.map(({ key, short }) => (
+            <FilterSelect
+              key={key}
+              name={short}
+              value={dictValue(key)}
+              options={meta?.[DICT_MODIFIERS[key]]}
+              isLocale={key === 'locale'}
+              onChange={(v) => setDict(key, v)}
+            />
+          ))}
+          <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+            {rangeLabel('진단율 %')}
+            <SearchInput
+              type="number"
+              min={0}
+              max={100}
+              value={ratioMin}
+              onChange={(e) => setRatio(e.target.value, ratioMax)}
+              placeholder="0"
+              aria-label="진단율 하한"
+              title="진단율 하한"
+              style={{ flex: 1, minWidth: 0, width: 'auto', textAlign: 'center', padding: '0 4px' }}
+            />
+            {tilde}
+            <SearchInput
+              type="number"
+              min={0}
+              max={100}
+              value={ratioMax}
+              onChange={(e) => setRatio(ratioMin, e.target.value)}
+              placeholder="100"
+              aria-label="진단율 상한"
+              title="진단율 상한"
+              style={{ flex: 1, minWidth: 0, width: 'auto', textAlign: 'center', padding: '0 4px' }}
+            />
+          </div>
+          <div style={{ gridColumn: 'span 4', display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+            {rangeLabel('등록일')}
+            <SearchInput
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDates(e.target.value, dateTo)}
+              aria-label="등록일 시작"
+              title="등록일 시작"
+              style={{ flex: 1, minWidth: 0, width: 'auto' }}
+            />
+            {tilde}
+            <SearchInput
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDates(dateFrom, e.target.value)}
+              aria-label="등록일 끝"
+              title="등록일 끝"
+              style={{ flex: 1, minWidth: 0, width: 'auto' }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 검색 줄 아래 뜨는 상자: 입력 오류 / 필터 문법 */}
       <div
         style={{
           position: 'absolute',
-          top: `${(filterOpen ? SAMPLE_SEARCHBAR_EXPANDED_H : SAMPLE_SEARCHBAR_H) - 6}px`,
-          left: '24px',
-          right: '24px',
+          top: `${barH + 4}px`,
+          left: '16px',
+          right: '16px',
           zIndex: 20,
           display: 'flex',
           flexDirection: 'column',
@@ -482,210 +427,172 @@ export function SampleSearchBar({ meta, onSearch, onExpandChange, inject }: Samp
           pointerEvents: 'none',
         }}
       >
-      {/* 입력 오류 — 후보 목록 등 긴 메시지를 잘림 없이 표시 */}
-      {hasError && (
-        <div
-          style={{
-            pointerEvents: 'auto',
-            backgroundColor: theme.colors.surface,
-            border: `1px solid ${theme.colors.danger}`,
-            borderRadius: theme.radius.md,
-            boxShadow: theme.shadow.card,
-            padding: '10px 16px',
-            fontSize: theme.fontSize.sm,
-            color: theme.colors.danger,
-            lineHeight: 1.6,
-            wordBreak: 'break-all',
-          }}
-        >
-          {errorMessages.map((msg) => (
-            <div key={msg}>{msg}</div>
-          ))}
-        </div>
-      )}
-
-
-      {helpOpen && (
-        <div
-          style={{
-            pointerEvents: 'auto',
-            alignSelf: 'flex-end',
-            width: 'min(640px, 100%)',
-            maxHeight: '420px',
-            overflowY: 'auto',
-            boxSizing: 'border-box',
-            backgroundColor: theme.colors.surface,
-            border: `1px solid ${theme.colors.border}`,
-            borderRadius: theme.radius.md,
-            boxShadow: theme.shadow.card,
-            padding: '16px 20px',
-            fontSize: theme.fontSize.sm,
-            color: theme.colors.text,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontWeight: 700, fontSize: theme.fontSize.base }}>검색 필터 문법</span>
-            <button
-              type="button"
-              onClick={() => setHelpOpen(false)}
-              style={{
-                marginLeft: 'auto',
-                border: 'none',
-                background: 'none',
-                cursor: 'pointer',
-                color: theme.colors.textMuted,
-                fontSize: theme.fontSize.base,
-              }}
-              aria-label="도움말 닫기"
-            >
-              ✕
-            </button>
+        {/* 입력 오류 — 후보 목록 등 긴 메시지를 잘림 없이 */}
+        {hasError && (
+          <div
+            role="alert"
+            style={{
+              pointerEvents: 'auto',
+              background: c.dangerSoft,
+              color: c.dangerSoftText,
+              border: `1px solid ${c.dangerSoftBorder}`,
+              borderRadius: theme.radius.md,
+              boxShadow: theme.shadow.popover,
+              padding: '10px 12px',
+              fontSize: theme.fontSize.sm,
+              lineHeight: 1.6,
+              wordBreak: 'break-all',
+            }}
+          >
+            {errorMessages.map((msg) => (
+              <div key={msg}>{msg}</div>
+            ))}
           </div>
-          <div style={{ color: theme.colors.textMuted, marginBottom: '12px', lineHeight: 1.8 }}>
-            <div style={{ fontWeight: 600, color: theme.colors.text, marginBottom: '2px' }}>기본</div>
-            검색어와 <span style={codeStyle}>key:값</span> 필터를 섞어 씁니다. 값에 공백이 있으면{' '}
-            <span style={codeStyle}>tag:&quot;a b&quot;</span> 처럼 따옴표로 감쌉니다.
-            <br />
-            해시(SHA256/MD5) 1개는 해시 검색, 여러 개를 붙여넣으면 멀티 해시 검색이 됩니다
-            (멀티 검색에는 필터 미적용). 그 외 텍스트는 진단명으로 자동 부분일치 검색됩니다.
-            <br />
-            필터 값은 일부만 입력해도 됩니다 — 로케일은 코드/국명 어느 쪽이든{' '}
-            <span style={codeStyle}>locale:KR</span> · <span style={codeStyle}>locale:china</span>.
+        )}
 
-            <div style={{ fontWeight: 600, color: theme.colors.text, margin: '8px 0 2px' }}>
-              같은 필터를 여러 번 쓰면
+        {helpOpen && (
+          <div
+            role="dialog"
+            aria-label="검색 필터 문법"
+            style={{
+              pointerEvents: 'auto',
+              alignSelf: 'flex-end',
+              width: 'min(640px, 100%)',
+              maxHeight: '480px',
+              display: 'flex',
+              flexDirection: 'column',
+              boxSizing: 'border-box',
+              background: c.surface,
+              color: c.text,
+              border: `1px solid ${c.border}`,
+              borderRadius: '12px',
+              boxShadow: theme.shadow.popover,
+              fontSize: theme.fontSize.sm,
+            }}
+          >
+            <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: '8px', padding: '16px 20px 12px' }}>
+              <h2 style={{ margin: 0, flex: 1, fontSize: theme.fontSize.lg, fontWeight: 600 }}>검색 필터 문법</h2>
+              <Button type="button" variant="ghost" size="sm" aria-label="문법 닫기" onClick={() => setHelpOpen(false)}>
+                <Icon name="x" size={16} />
+              </Button>
             </div>
-            <span style={{ color: theme.colors.text }}>
-              포맷·카테고리·풀·로케일·소스는 <b>OR</b>
-            </span>{' '}
-            — <span style={codeStyle}>format:exe format:zip</span> 은 &quot;EXE 또는 ZIP&quot;.
-            샘플당 값이 1개인 항목이라 <span style={codeStyle}>locale:china</span> 처럼 여러 값에
-            걸려도 전부 OR 로 검색합니다.
-            <br />
-            <span style={{ color: theme.colors.text }}>
-              벤더도 <b>OR</b>
-            </span>{' '}
-            — <span style={codeStyle}>vendor:kaspersky</span> 는 &quot;카스퍼스키가 진단한
-            샘플&quot;(미진단 제외). 진단명과 함께 쓰면{' '}
-            <span style={codeStyle}>vendor:kaspersky Trojan.Win32</span> 처럼 &quot;그 벤더가 그
-            진단명을 준 샘플&quot;만 찾습니다.
-            <br />
-            <span style={{ color: theme.colors.text }}>
-              태그·라벨은 <b>AND</b>
-            </span>{' '}
-            — <span style={codeStyle}>tag:apt tag:stealer</span> 는 &quot;두 태그를 모두 가진
-            샘플&quot;. 그래서 tag/label 값은 하나로 정확히 좁혀야 하며, 여러 값에 걸리면 후보를
-            안내합니다.
-
-            <div style={{ fontWeight: 600, color: theme.colors.text, margin: '8px 0 2px' }}>범위</div>
-            진단율 <span style={codeStyle}>ratio:30..70</span> · <span style={codeStyle}>ratio:50</span> ·{' '}
-            <span style={codeStyle}>ratio:30..</span>(이상), 등록일{' '}
-            <span style={codeStyle}>date:2026-01-01..2026-06-30</span> ·{' '}
-            <span style={codeStyle}>date:2026-01-01..</span>(이후)
-          </div>
-          {!meta && (
-            <div style={{ color: theme.colors.warning }}>필터 목록을 불러오는 중입니다...</div>
-          )}
-          {meta && (
-            <>
-              <SearchInput
-                value={helpFilter}
-                onChange={(e) => setHelpFilter(e.target.value)}
-                placeholder="필터 값 검색 (예: trojan, KR)"
-                style={{ width: '100%', marginBottom: '10px' }}
-              />
-              {DICT_SECTIONS.map(({ key, label }) => {
-                const options = meta[DICT_MODIFIERS[key]];
-                if (options.length === 0) return null;
-                const needle = helpFilter.trim().toLowerCase();
-                const visible = needle
-                  ? options.filter(
-                      (o) =>
-                        o.name.toLowerCase().includes(needle) ||
-                        o.label?.toLowerCase().includes(needle),
-                    )
-                  : options;
-                // 값 검색 중에는 일치하는 섹션을 자동으로 펼친다
-                const isOpen = needle ? visible.length > 0 : openSection === key;
-                return (
-                  <div key={key} style={{ marginBottom: '6px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenSection((cur) => (cur === key ? null : key))}
-                      aria-expanded={isOpen}
-                      style={{
-                        border: 'none',
-                        background: 'none',
-                        padding: '2px 0',
-                        cursor: 'pointer',
-                        fontWeight: 600,
-                        fontSize: theme.fontSize.sm,
-                        color: theme.colors.text,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <span style={{ color: theme.colors.textMuted }}>{isOpen ? '▾' : '▸'}</span>
-                      {label} <span style={codeStyle}>{key}:</span>
-                      <span style={{ color: theme.colors.textMuted, fontWeight: 400 }}>
-                        {needle ? `${visible.length}/${options.length}개` : `${options.length}개`}
-                      </span>
-                    </button>
-                    {isOpen && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          gap: '4px',
-                          padding: '4px 0 4px 18px',
-                        }}
-                      >
-                        {sortSpecialFirst(visible).slice(0, HELP_CHIP_LIMIT).map((o) => {
-                          // locale 은 국명 대신 알파-2 코드 칩으로 (개수가 많고 코드 입력이 간편)
-                          const value = key === 'locale' ? (o.label ?? o.name) : o.name;
-                          return (
-                            <button
-                              key={o.id}
-                              type="button"
-                              onClick={() => appendToken(modifierToken(key, value))}
-                              title={o.label ? `${o.name} — ${key}:${value} 추가` : `${key}:${value} 추가`}
-                              style={{
-                                border: `1px solid ${theme.colors.border}`,
-                                borderRadius: theme.radius.sm,
-                                backgroundColor: isDarkMode
-                                  ? theme.colors.pageBackground
-                                  : theme.colors.surfaceMuted,
-                                color: theme.colors.text,
-                                fontSize: theme.fontSize.xs,
-                                padding: '2px 8px',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {value}
-                            </button>
-                          );
-                        })}
-                        {visible.length > HELP_CHIP_LIMIT && (
-                          <span
-                            style={{
-                              fontSize: theme.fontSize.xs,
-                              color: theme.colors.textMuted,
-                              alignSelf: 'center',
-                            }}
-                          >
-                            외 {visible.length - HELP_CHIP_LIMIT}개 — 위 검색으로 좁혀 주세요
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 20px 12px' }}>
+              <div style={{ color: c.textSecondary, lineHeight: 1.75, display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
+                <div>
+                  <b style={{ color: c.text, fontWeight: 600 }}>기본</b> — 검색어와 {code('key:값')} 필터를 섞어 씁니다. 값에 공백이 있으면{' '}
+                  {code('tag:"a b"')} 처럼 따옴표로 감쌉니다. 해시(SHA256/MD5) 1개는 해시 검색, 여러 개를 붙여넣으면 멀티 해시 검색이 됩니다
+                  (멀티 검색에는 필터 미적용). 그 외 텍스트는 진단명으로 자동 부분일치 검색됩니다. 필터 값은 일부만 입력해도 됩니다 — 로케일은
+                  코드/국명 어느 쪽이든 {code('locale:KR')} · {code('locale:china')}.
+                </div>
+                <div>
+                  <b style={{ color: c.text, fontWeight: 600 }}>같은 필터를 여러 번 쓰면</b> — 포맷·카테고리·풀·로케일·소스는 <b style={{ color: c.text }}>OR</b>:{' '}
+                  {code('format:exe format:zip')} 은 &quot;EXE 또는 ZIP&quot;. 샘플당 값이 1개인 항목이라 {code('locale:china')} 처럼 여러 값에 걸려도 전부 OR 로
+                  검색합니다. 벤더도 <b style={{ color: c.text }}>OR</b>: {code('vendor:kaspersky')} 는 &quot;카스퍼스키가 진단한 샘플&quot;(미진단 제외). 진단명과
+                  함께 쓰면 {code('vendor:kaspersky Trojan.Win32')} 처럼 &quot;그 벤더가 그 진단명을 준 샘플&quot;만 찾습니다. 태그·라벨은{' '}
+                  <b style={{ color: c.text }}>AND</b>: {code('tag:apt tag:stealer')} 는 &quot;두 태그를 모두 가진 샘플&quot;. 그래서 tag/label 값은 하나로 정확히
+                  좁혀야 하며, 여러 값에 걸리면 후보를 안내합니다.
+                </div>
+                <div>
+                  <b style={{ color: c.text, fontWeight: 600 }}>범위</b> — 진단율 {code('ratio:30..70')} · {code('ratio:50')} · {code('ratio:30..')}(이상), 등록일{' '}
+                  {code('date:2026-01-01..2026-06-30')} · {code('date:2026-01-01..')}(이후)
+                </div>
+              </div>
+              {!meta && <div style={{ color: c.warningSoftText }}>필터 목록을 불러오는 중입니다...</div>}
+              {meta && (
+                <>
+                  <SearchInput
+                    value={helpFilter}
+                    onChange={(e) => setHelpFilter(e.target.value)}
+                    placeholder="필터 값 검색 (예: trojan, KR)"
+                    aria-label="필터 값 검색"
+                    style={{ width: '100%', marginBottom: '10px' }}
+                  />
+                  {DICT_SECTIONS.map(({ key, label }) => {
+                    const options = meta[DICT_MODIFIERS[key]];
+                    if (options.length === 0) return null;
+                    const needle = helpFilter.trim().toLowerCase();
+                    const visible = needle
+                      ? options.filter(
+                          (o) => o.name.toLowerCase().includes(needle) || o.label?.toLowerCase().includes(needle),
+                        )
+                      : options;
+                    // 값 검색 중에는 일치하는 섹션을 자동으로 펼친다
+                    const isOpen = needle ? visible.length > 0 : openSection === key;
+                    return (
+                      <div key={key} style={{ marginBottom: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenSection((cur) => (cur === key ? null : key))}
+                          aria-expanded={isOpen}
+                          style={{
+                            border: 'none',
+                            background: 'none',
+                            padding: '3px 0',
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            fontSize: theme.fontSize.sm,
+                            fontFamily: theme.fontFamily,
+                            color: c.text,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          <span style={{ color: c.textMuted, width: '10px' }}>{isOpen ? '▾' : '▸'}</span>
+                          {label} {code(`${key}:`)}
+                          <span style={{ color: c.textMuted, fontWeight: 400 }}>
+                            {needle ? `${visible.length}/${options.length}개` : `${options.length}개`}
                           </span>
+                        </button>
+                        {isOpen && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', padding: '4px 0 6px 16px' }}>
+                            {sortSpecialFirst(visible)
+                              .slice(0, HELP_CHIP_LIMIT)
+                              .map((o) => {
+                                // locale 은 국명 대신 알파-2 코드 칩으로 (개수가 많고 코드 입력이 간편)
+                                const value = key === 'locale' ? (o.label ?? o.name) : o.name;
+                                return (
+                                  <button
+                                    key={o.id}
+                                    type="button"
+                                    onClick={() => appendToken(modifierToken(key, value))}
+                                    title={o.label ? `${o.name} — ${key}:${value} 추가` : `${key}:${value} 추가`}
+                                    style={{
+                                      height: '22px',
+                                      padding: '0 8px',
+                                      border: 'none',
+                                      borderRadius: theme.radius.sm,
+                                      background: c.surfaceMuted,
+                                      color: c.textSecondary,
+                                      fontSize: theme.fontSize.sm,
+                                      fontFamily: theme.fontFamily,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {value}
+                                  </button>
+                                );
+                              })}
+                            {visible.length > HELP_CHIP_LIMIT && (
+                              <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted, alignSelf: 'center' }}>
+                                외 {visible.length - HELP_CHIP_LIMIT}개 — 위 검색으로 좁혀 주세요
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
-        </div>
-      )}
+                    );
+                  })}
+                </>
+              )}
+            </div>
+            <div style={{ flex: 'none', display: 'flex', justifyContent: 'flex-end', padding: '12px 20px', borderTop: `1px solid ${c.border}` }}>
+              <Button type="button" variant="secondary" onClick={() => setHelpOpen(false)}>
+                닫기
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

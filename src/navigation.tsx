@@ -42,6 +42,40 @@ const excludeIcon = icon(
     <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
   </>,
 );
+const photonIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="1.5" />
+    <ellipse cx="12" cy="12" rx="10" ry="4" />
+    <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)" />
+    <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)" />
+  </>,
+);
+const tachyonIcon = icon(<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />);
+const inflowIcon = icon(
+  <>
+    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+  </>,
+);
+const typeIcon = icon(
+  <>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <polyline points="14 2 14 8 20 8" />
+  </>,
+);
+const hashIcon = icon(
+  <>
+    <line x1="4" y1="9" x2="20" y2="9" />
+    <line x1="4" y1="15" x2="20" y2="15" />
+    <line x1="10" y1="3" x2="8" y2="21" />
+    <line x1="16" y1="3" x2="14" y2="21" />
+  </>,
+);
+const tagIcon = icon(
+  <>
+    <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+    <line x1="7.5" y1="7.5" x2="7.51" y2="7.5" />
+  </>,
+);
 const registerIcon = icon(
   <>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -52,8 +86,8 @@ const registerIcon = icon(
 
 /** 샘플 검색 하위 메뉴 — 화면 제목도 이 이름 */
 export const SEARCH_PAGES = [
-  { path: '/', label: 'Photon' },
-  { path: '/tachyon', label: 'Tachyon' },
+  { path: '/', label: 'Photon', icon: photonIcon },
+  { path: '/tachyon', label: 'Tachyon', icon: tachyonIcon },
 ] as const;
 
 interface NavOptions {
@@ -75,7 +109,7 @@ export function navItems({ canSearch, canStats, canDaemon, canExclude, canRegist
     items.push({
       label: '샘플 검색',
       icon: searchIcon,
-      children: SEARCH_PAGES.map((p) => ({ label: p.label, to: p.path })),
+      children: SEARCH_PAGES.map((p) => ({ label: p.label, to: p.path, icon: p.icon })),
     });
   }
   if (canRegister) items.push({ label: '샘플 등록', to: '/register', icon: registerIcon });
@@ -85,18 +119,18 @@ export function navItems({ canSearch, canStats, canDaemon, canExclude, canRegist
       label: '통계',
       icon: statsIcon,
       children: [
-        { label: '유입', to: `/stats/inflow${q}` },
-        { label: '파일 타입', to: `/stats/type${q}` },
-        { label: '진단', to: `/stats/detection${q}` },
+        { label: '유입', to: `/stats/inflow${q}`, icon: inflowIcon },
+        { label: '파일 타입', to: `/stats/type${q}`, icon: typeIcon },
+        { label: '진단', to: `/stats/detection${q}`, icon: statsIcon },
       ],
     });
   }
-  if (canDaemon) items.push({ label: '데몬 관리', to: '/daemons', icon: daemonIcon });
+  if (canDaemon) items.push({ label: '데몬 정책', to: '/daemons', icon: daemonIcon });
   if (canExclude) {
     items.push({
       label: '수집 제외',
       icon: excludeIcon,
-      children: EXCLUDE_MENU.map((t) => ({ label: t.label, to: `/exclude/${t.name}` })),
+      children: EXCLUDE_MENU.map((t, i) => ({ label: t.label, to: `/exclude/${t.name}`, icon: i === 0 ? hashIcon : tagIcon })),
     });
   }
   return items;

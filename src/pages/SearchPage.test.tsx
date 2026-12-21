@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -104,5 +104,39 @@ describe('SearchPage 풀 (악성 · 예외 · 화이트)', () => {
     expect(screen.getByText('예외')).toBeInTheDocument();
     screen.getAllByRole('row')[2].click();
     expect(await screen.findByTestId('detail')).toHaveTextContent(`white:3:${MD5}`);
+  });
+});
+
+describe('SearchPage 결과 줄 · 칸 머리 체크 · 못 찾은 해시 상자', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    svc.getFilterMeta.mockReturnValue(new Promise(() => undefined));
+  });
+
+  it('칸 머리 체크로 이 쪽 전체를 고르고, 결과 줄에 고른 수 · 풀기가 보인다', async () => {
+    svc.getSamples.mockResolvedValue(page([sample('a'.repeat(32), null, 'malware', 1), sample('b'.repeat(32), null, 'malware', 2)]));
+    renderAt('/');
+    await screen.findByText('a'.repeat(32));
+    expect(screen.getByText('검색어 없음 · 최근 등록순')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: '모두 고르기' }));
+    expect(screen.getByText(/고른/)).toHaveTextContent('고른 2건');
+    expect(screen.getByRole('button', { name: /타입 다시 판정 \(2\)/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '풀기' }));
+    expect(screen.queryByText(/고른 \d+건/)).toBeNull();
+  });
+
+  it('해시를 여러 개 넣으면 찾음 · 못 찾음을 결과 줄에, 못 찾은 해시를 표 아래 상자에 보인다', async () => {
+    svc.getSamples.mockResolvedValue(page([]));
+    const miss = 'c'.repeat(32);
+    svc.multiSearch.mockResolvedValue({ matched: [{ ...sample(MD5, SHA), pool: 'Black' }], unmatched: [miss] });
+    renderAt('/');
+    fireEvent.change(screen.getByRole('textbox', { name: '검색어' }), { target: { value: `${MD5} ${miss}` } });
+    fireEvent.submit(screen.getByRole('search'));
+    expect(await screen.findByText('못 찾은 해시', { exact: false })).toHaveTextContent('못 찾은 해시 1개');
+    expect(svc.multiSearch).toHaveBeenCalledWith([MD5, miss]);
+    expect(screen.getByText(miss)).toBeInTheDocument();
+    expect(screen.getByText(/^찾음/)).toHaveTextContent('찾음 1 · 못 찾음 1');
+    fireEvent.click(screen.getByRole('button', { name: '접기' }));
+    expect(screen.queryByText(miss)).toBeNull();
   });
 });

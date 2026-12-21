@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@common/components/Button';
+import { Icon } from '@common/components/Icon';
 import { Modal } from '@common/components/Modal';
 import { SearchInput } from '@common/components/SearchInput';
 import { useFeatures } from '@common/hooks/useFeatures';
@@ -16,14 +17,15 @@ import { CSV_COLUMNS, CSV_GROUPS, needsDiagnoses, samplesToCsv } from '../utils/
 import { keepNewest } from '../utils/download';
 import { formatSize, saveBlob } from '../utils/format';
 import { isDownloadable, poolKind, sampleHash, sampleRef } from '../utils/pool';
+import { KV, MONO, Note } from './ui';
 
 /** "검색 전체" 내보내기 상한 (100건 페이지 반복 조회) */
 export const EXPORT_ALL_MAX = 5000;
 
 /**
- * 선택 항목 액션 — CSV 내보내기 / 배치 파일(ZIP) 다운로드.
- * 버튼을 누르면 모달에서 범위·컬럼·파일명 등 상세 설정 후 실행한다.
- * 범위: 선택 항목 / 현재 목록, 검색을 수행한 경우(all 제공 시) 검색 전체까지.
+ * 결과 줄 단추 — CSV 내보내기 / 파일 받기(AES ZIP).
+ * 단추를 누르면 창에서 범위 · 칸 · 파일 이름을 정한 뒤 실행한다.
+ * 범위: 선택 항목 / 현재 목록, 검색을 한 경우(all 제공 시) 검색 전체까지.
  */
 interface ExportAllSource {
   /** 검색 전체 건수 */
@@ -57,34 +59,53 @@ function isStored(s: SampleSummary): boolean {
   return isDownloadable(s);
 }
 
-/** ESC 로 모달 닫기 (공통 Modal 은 배경 클릭만 지원) */
-function useEscClose(onClose: () => void) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+/** 내려받기 그림 (common Icon 에 없어 직접) */
+function DownloadIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ display: 'block' }}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  );
 }
 
-function FieldLabel({ children }: { children: ReactNode }) {
+/** 창 안 칸 묶음 — 이름(칸 위) + 내용 */
+function Section({ label, children }: { label: ReactNode; children: ReactNode }) {
   const { theme } = useThemeStore();
   return (
-    <div
-      style={{
-        fontSize: theme.fontSize.sm,
-        fontWeight: 700,
-        color: theme.colors.textMuted,
-        margin: '14px 0 6px',
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: theme.fontSize.sm, color: theme.colors.textSecondary }}>{label}</div>
       {children}
     </div>
   );
 }
 
-/** 범위 선택 — 세그먼티드 컨트롤 (개수는 아래 줄에 크게) */
+/** 창 틀 — 본문(세로 간격 16) + 아래 선 · 단추 줄 */
+function ExportDialog({ title, width, onClose, footer, children }: { title: string; width: number; onClose: () => void; footer: ReactNode; children: ReactNode }) {
+  const { theme } = useThemeStore();
+  return (
+    <Modal isOpen onClose={onClose} title={title} maxWidth={width + 48}>
+      <div style={{ width: `min(${width}px, 80vw)`, display: 'flex', flexDirection: 'column', gap: '16px', color: theme.colors.text, fontSize: theme.fontSize.base }}>{children}</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', borderTop: `1px solid ${theme.colors.border}`, marginTop: '20px', paddingTop: '16px' }}>
+        {footer}
+      </div>
+    </Modal>
+  );
+}
+
+/** 파일 이름 칸 + 확장자 */
+function FileNameInput({ value, ext, onChange }: { value: string; ext: string; onChange: (v: string) => void }) {
+  const { theme } = useThemeStore();
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <SearchInput aria-label="파일명" value={value} onChange={(e) => onChange(e.target.value)} style={{ flex: 1 }} />
+      <span style={{ fontSize: theme.fontSize.base, color: theme.colors.textMuted }}>{ext}</span>
+    </div>
+  );
+}
+
+/** 범위 고르기 — 세 칸(이름 · 개수), 고른 칸은 체크 + 연한 파랑, 못 고르는 칸은 흐리게 */
 function ScopeSegments({
   scope,
   onChange,
@@ -101,87 +122,60 @@ function ScopeSegments({
   all?: ExportAllSource;
 }) {
   const { theme } = useThemeStore();
+  const c = theme.colors;
   const allOverMax = (all?.total ?? 0) > EXPORT_ALL_MAX;
 
-  const segments: { value: Scope; label: string; count: number; disabled: boolean; title?: string }[] = [
-    // 선택이 없으면 선택 항목 칸 자체를 숨긴다
-    ...(selectedCount > 0
-      ? [{ value: 'selected' as Scope, label: '선택 항목', count: selectedCount, disabled: false }]
-      : []),
+  const segments: { value: Scope; label: string; count: number | null; disabled: boolean; title?: string }[] = [
+    { value: 'selected', label: '선택 항목', count: selectedCount, disabled: selectedCount === 0, title: selectedCount === 0 ? '표에서 체크한 샘플이 없습니다' : undefined },
     { value: 'list', label: listLabel, count: listCount, disabled: listCount === 0 },
-    ...(all
-      ? [
-          {
-            value: 'all' as Scope,
-            label: '검색 전체',
-            count: all.total,
-            disabled: all.total === 0 || allOverMax,
-            title: allOverMax
-              ? `검색 전체는 최대 ${EXPORT_ALL_MAX.toLocaleString()}건까지 가능합니다 — 검색을 좁혀 주세요`
-              : undefined,
-          },
-        ]
-      : []),
+    {
+      value: 'all',
+      label: '검색 전체',
+      count: all ? all.total : null,
+      disabled: !all || all.total === 0 || allOverMax,
+      title: !all
+        ? '검색어나 필터를 넣으면 고를 수 있습니다'
+        : allOverMax
+          ? `검색 전체는 최대 ${EXPORT_ALL_MAX.toLocaleString()}건까지 가능합니다 — 검색을 좁혀 주세요`
+          : undefined,
+    },
   ];
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        border: `1px solid ${theme.colors.border}`,
-        borderRadius: theme.radius.md,
-        overflow: 'hidden',
-      }}
-    >
+    <div role="radiogroup" aria-label="대상 범위" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', border: `1px solid ${c.border}`, borderRadius: theme.radius.md, overflow: 'hidden' }}>
       {segments.map((seg, i) => {
         const active = scope === seg.value;
+        const fg = seg.disabled ? c.textMuted : active ? c.primarySoftText : c.textSecondary;
         return (
           <button
             key={seg.value}
             type="button"
+            role="radio"
+            aria-checked={active}
             disabled={seg.disabled}
             title={seg.title}
             onClick={() => onChange(seg.value)}
             style={{
-              flex: 1,
-              padding: '10px 8px',
+              padding: '8px 12px',
               border: 'none',
-              borderLeft: i > 0 ? `1px solid ${theme.colors.border}` : 'none',
-              backgroundColor: active ? `${theme.colors.primary}1a` : 'transparent',
+              borderLeft: i > 0 ? `1px solid ${c.border}` : 'none',
+              background: active ? c.primarySoft : 'transparent',
               cursor: seg.disabled ? 'not-allowed' : 'pointer',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               gap: '2px',
               fontFamily: theme.fontFamily,
+              color: fg,
             }}
           >
-            <span
-              style={{
-                fontSize: theme.fontSize.sm,
-                fontWeight: active ? 700 : 500,
-                color: seg.disabled
-                  ? theme.colors.textMuted
-                  : active
-                    ? theme.colors.primary
-                    : theme.colors.text,
-              }}
-            >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: theme.fontSize.sm, fontWeight: active ? 600 : 400 }}>
+              {active && <Icon name="check" size={13} stroke={2.5} />}
               {seg.label}
             </span>
-            <span
-              style={{
-                fontSize: theme.fontSize.lg,
-                fontWeight: 700,
-                color: seg.disabled
-                  ? theme.colors.textMuted
-                  : active
-                    ? theme.colors.primary
-                    : theme.colors.textMuted,
-              }}
-            >
-              {seg.count.toLocaleString()}
-            </span>
+            <b style={{ fontSize: theme.fontSize.lg, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: seg.disabled ? c.textMuted : active ? c.primarySoftText : c.text }}>
+              {seg.count === null ? '-' : seg.count.toLocaleString()}
+            </b>
           </button>
         );
       })}
@@ -189,92 +183,38 @@ function ScopeSegments({
   );
 }
 
-/** 모달 하단 버튼 행 (구분선 포함) */
-function ModalFooter({ children }: { children: ReactNode }) {
-  const { theme } = useThemeStore();
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'flex-end',
-        gap: '8px',
-        marginTop: '20px',
-        paddingTop: '14px',
-        borderTop: `1px solid ${theme.colors.border}`,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 export function ExportActions({ selected, listItems, listLabel, all }: ExportActionsProps) {
-  const { theme } = useThemeStore();
   const { can } = useFeatures(SAMPLE_APP);
   const [csvOpen, setCsvOpen] = useState(false);
   const [zipOpen, setZipOpen] = useState(false);
 
+  const canCsv = can(Feature.EXPORT_CSV);
+  const canZip = can(Feature.DOWNLOAD);
+  if (!canCsv && !canZip) return null;
+
   const hasAny = selected.length > 0 || listItems.length > 0 || (all?.total ?? 0) > 0;
-  const hasSelection = selected.length > 0;
-  const selectedStored = useMemo(() => selected.filter(isStored), [selected]);
-
-  const defaultScope: Scope = hasSelection ? 'selected' : listItems.length > 0 ? 'list' : 'all';
-
+  const defaultScope: Scope = selected.length > 0 ? 'selected' : listItems.length > 0 ? 'list' : 'all';
   const modalProps = { selected, listItems, listLabel, all, defaultScope };
 
   return (
-    <div data-guide={can(Feature.EXPORT_CSV) || can(Feature.DOWNLOAD) ? 'sample-export' : undefined} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
-      {/* 기능 권한이 없는 버튼은 숨긴다 (admin 앱 → 앱 상세 → 기능 권한) */}
-      {can(Feature.EXPORT_CSV) && (
-        <Button
-          variant="secondary"
-          onClick={() => setCsvOpen(true)}
-          disabled={!hasAny}
-          title={hasAny ? undefined : '내보낼 결과가 없습니다'}
-        >
+    <span data-guide="sample-export" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+      {/* 기능 권한이 없는 단추는 숨긴다 (admin 앱 → 앱 상세 → 기능 권한) */}
+      {canCsv && (
+        <Button type="button" variant="secondary" size="sm" onClick={() => setCsvOpen(true)} disabled={!hasAny} title={hasAny ? undefined : '내보낼 결과가 없습니다'}>
+          <DownloadIcon />
           CSV 내보내기
         </Button>
       )}
-      {can(Feature.DOWNLOAD) && (
-        <Button
-          onClick={() => setZipOpen(true)}
-          disabled={!hasAny}
-          title={hasAny ? '샘플 파일(AES ZIP) 다운로드 설정' : '내보낼 결과가 없습니다'}
-        >
-          파일 다운로드
+      {canZip && (
+        <Button type="button" variant="secondary" size="sm" onClick={() => setZipOpen(true)} disabled={!hasAny} title={hasAny ? '샘플 파일(AES ZIP) 받기' : '내보낼 결과가 없습니다'}>
+          <DownloadIcon />
+          파일 받기
         </Button>
       )}
-      <span
-        title={
-          hasSelection
-            ? `선택 ${selected.length}개 중 파일 보관 ${selectedStored.length}개`
-            : undefined
-        }
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '6px 12px',
-          borderRadius: '999px',
-          fontSize: theme.fontSize.base,
-          fontWeight: 700,
-          color: hasSelection ? theme.colors.primary : theme.colors.textMuted,
-          backgroundColor: hasSelection ? `${theme.colors.primary}1a` : 'transparent',
-          border: `1px solid ${hasSelection ? theme.colors.primary : theme.colors.border}`,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        선택 {selected.length.toLocaleString()}
-        {hasSelection && (
-          <span style={{ fontWeight: 400, fontSize: theme.fontSize.sm }}>
-            · 파일 {selectedStored.length.toLocaleString()}
-          </span>
-        )}
-      </span>
 
       {csvOpen && <CsvModal {...modalProps} onClose={() => setCsvOpen(false)} />}
       {zipOpen && <ZipModal {...modalProps} onClose={() => setZipOpen(false)} />}
-    </div>
+    </span>
   );
 }
 
@@ -287,11 +227,22 @@ interface ExportModalProps {
   onClose: () => void;
 }
 
+/** 체크 + 글자 한 칸 */
+function CheckLabel({ checked, onChange, children, title }: { checked: boolean; onChange: () => void; children: ReactNode; title?: string }) {
+  const { theme } = useThemeStore();
+  return (
+    <label title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: theme.fontSize.sm, color: checked ? theme.colors.text : theme.colors.textMuted, whiteSpace: 'nowrap' }}>
+      <input type="checkbox" checked={checked} onChange={onChange} style={{ margin: 0, cursor: 'pointer' }} />
+      {children}
+    </label>
+  );
+}
+
 function CsvModal({ selected, listItems, listLabel, all, defaultScope, onClose }: ExportModalProps) {
   const { theme } = useThemeStore();
-  useEscClose(onClose);
+  const c = theme.colors;
   const [scope, setScope] = useState<Scope>(defaultScope);
-  const [keys, setKeys] = useState<Set<string>>(new Set(CSV_COLUMNS.map((c) => c.key)));
+  const [keys, setKeys] = useState<Set<string>>(new Set(CSV_COLUMNS.map((col) => col.key)));
   const [filename, setFilename] = useState('samples');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -345,141 +296,96 @@ function CsvModal({ selected, listItems, listLabel, all, defaultScope, onClose }
     }
   };
 
-  const chipStyle = (active: boolean): CSSProperties => ({
-    padding: '3px 10px',
-    borderRadius: '999px',
-    fontSize: theme.fontSize.sm,
-    fontWeight: active ? 600 : 400,
-    lineHeight: '18px',
+  const linkStyle = {
+    border: 'none',
+    background: 'none',
+    padding: 0,
     cursor: 'pointer',
-    border: `1px solid ${active ? theme.colors.primary : theme.colors.border}`,
-    backgroundColor: active ? `${theme.colors.primary}1a` : 'transparent',
-    color: active ? theme.colors.primary : theme.colors.textMuted,
     fontFamily: theme.fontFamily,
-  });
+    fontSize: theme.fontSize.sm,
+    color: c.primarySoftText,
+  } as const;
 
   return (
-    <Modal isOpen onClose={onClose} title="CSV 내보내기">
-      <FieldLabel>대상 범위</FieldLabel>
-      <ScopeSegments
-        scope={scope}
-        onChange={setScope}
-        selectedCount={selected.length}
-        listCount={listItems.length}
-        listLabel={listLabel}
-        all={all}
-      />
+    <ExportDialog
+      title="CSV 내보내기"
+      width={600}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} autoFocus>
+            취소
+          </Button>
+          <Button onClick={handleExport} disabled={!canExport} busy={busy} busyLabel="내보내는 중...">
+            {`내보내기 (${targetCount.toLocaleString()}건)`}
+          </Button>
+        </>
+      }
+    >
+      <Section label="대상 범위">
+        <ScopeSegments scope={scope} onChange={setScope} selectedCount={selected.length} listCount={listItems.length} listLabel={listLabel} all={all} />
+      </Section>
 
-      <FieldLabel>
-        컬럼{' '}
-        <span style={{ color: theme.colors.primary }}>
-          {keys.size}
-        </span>
-        /{CSV_COLUMNS.length}
-        <button
-          type="button"
-          onClick={() =>
-            setKeys(allChecked ? new Set() : new Set(CSV_COLUMNS.map((c) => c.key)))
-          }
-          style={{
-            border: 'none',
-            background: 'none',
-            padding: 0,
-            marginLeft: '8px',
-            cursor: 'pointer',
-            fontSize: theme.fontSize.sm,
-            color: theme.colors.primary,
-            textDecoration: 'underline',
-          }}
-        >
-          {allChecked ? '전체 해제' : '전체 선택'}
-        </button>
-      </FieldLabel>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {CSV_GROUPS.map((group) => {
-          const cols = CSV_COLUMNS.filter((c) => c.group === group);
-          const groupKeys = cols.map((c) => c.key);
-          const allOn = groupKeys.every((k) => keys.has(k));
-          return (
-            <div key={group} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() =>
-                  setKeys((prev) => {
-                    const next = new Set(prev);
-                    groupKeys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
-                    return next;
-                  })
-                }
-                title={allOn ? `${group} 전체 해제` : `${group} 전체 선택`}
-                style={{
-                  flexShrink: 0,
-                  width: '68px',
-                  padding: '3px 0',
-                  fontSize: theme.fontSize.sm,
-                  fontWeight: 700,
-                  color: allOn ? theme.colors.primary : theme.colors.textMuted,
-                  border: 'none',
-                  background: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  fontFamily: theme.fontFamily,
-                }}
-              >
-                {group}
-              </button>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', flex: 1 }}>
-                {cols.map((c) => {
-                  const active = keys.has(c.key);
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => toggleKey(c.key)}
-                      aria-pressed={active}
-                      style={chipStyle(active)}
-                    >
-                      {c.label}
-                    </button>
-                  );
-                })}
+      <Section
+        label={
+          <>
+            컬럼
+            <span style={{ color: c.textMuted, fontVariantNumeric: 'tabular-nums' }}>
+              {keys.size} / {CSV_COLUMNS.length}
+            </span>
+            <span style={{ flex: 1 }} />
+            <button type="button" onClick={() => setKeys(allChecked ? new Set() : new Set(CSV_COLUMNS.map((col) => col.key)))} style={linkStyle}>
+              {allChecked ? '전체 해제' : '전체 선택'}
+            </button>
+          </>
+        }
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '8px', alignItems: 'start' }}>
+          {CSV_GROUPS.map((group) => {
+            const cols = CSV_COLUMNS.filter((col) => col.group === group);
+            const groupKeys = cols.map((col) => col.key);
+            const allOn = groupKeys.every((k) => keys.has(k));
+            return (
+              <div key={group} style={{ display: 'contents' }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKeys((prev) => {
+                      const next = new Set(prev);
+                      groupKeys.forEach((k) => (allOn ? next.delete(k) : next.add(k)));
+                      return next;
+                    })
+                  }
+                  title={allOn ? `${group} 전체 해제` : `${group} 전체 선택`}
+                  style={{ ...linkStyle, color: c.textMuted, textAlign: 'left', paddingTop: '1px' }}
+                >
+                  {group}
+                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
+                  {cols.map((col) => (
+                    <CheckLabel key={col.key} checked={keys.has(col.key)} onChange={() => toggleKey(col.key)}>
+                      {col.label}
+                    </CheckLabel>
+                  ))}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <FieldLabel>파일명</FieldLabel>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <SearchInput
-          value={filename}
-          onChange={(e) => setFilename(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <span style={{ fontSize: theme.fontSize.base, color: theme.colors.textMuted }}>.csv</span>
-      </div>
-
-      {notice && (
-        <div style={{ marginTop: '10px', fontSize: theme.fontSize.sm, color: theme.colors.danger }}>
-          {notice}
+            );
+          })}
         </div>
-      )}
+      </Section>
 
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>
-          취소
-        </Button>
-        <Button onClick={handleExport} disabled={!canExport || busy}>
-          {busy ? '내보내는 중...' : `내보내기 (${targetCount.toLocaleString()}건)`}
-        </Button>
-      </ModalFooter>
-    </Modal>
+      <Section label="파일명">
+        <FileNameInput value={filename} ext=".csv" onChange={setFilename} />
+      </Section>
+
+      {notice && <Note tone="danger">{notice}</Note>}
+    </ExportDialog>
   );
 }
 
 function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }: ExportModalProps) {
   const { theme } = useThemeStore();
-  useEscClose(onClose);
+  const c = theme.colors;
   const [scope, setScope] = useState<Scope>(defaultScope);
   const [filename, setFilename] = useState('samples');
   const [downloading, setDownloading] = useState(false);
@@ -526,13 +432,13 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
   );
   const overMax = stored !== null && stored.length > BATCH_DOWNLOAD_MAX;
   const overSize = storedBytes > BATCH_DOWNLOAD_MAX_BYTES;
-  // 보관 0건은 버튼을 막지 않고 클릭 시 알림창으로 알린다
+  // 보관 0건은 단추를 막지 않고 누르면 창 안에 알린다
   const canDownload = stored !== null && !overMax && !overSize;
 
   const handleDownload = async () => {
     if (!canDownload || downloading || stored === null) return;
     if (stored.length === 0) {
-      window.alert('파일이 보관된 샘플이 없어 다운로드할 항목이 없습니다.');
+      setNotice('파일이 보관된 샘플이 없어 다운로드할 항목이 없습니다.');
       return;
     }
     setDownloading(true);
@@ -561,124 +467,77 @@ function ZipModal({ selected, listItems, listLabel, all, defaultScope, onClose }
     }
   };
 
+  const muted = (t: string) => <span style={{ color: c.textMuted }}>{t}</span>;
+
   return (
-    <Modal isOpen onClose={onClose} title="샘플 파일 다운로드">
-      <FieldLabel>대상 범위</FieldLabel>
-      <ScopeSegments
-        scope={scope}
-        onChange={(s) => {
-          setScope(s);
-          setNotice(null);
-        }}
-        selectedCount={selected.length}
-        listCount={listItems.length}
-        listLabel={listLabel}
-        all={all}
-      />
-
-      <FieldLabel>다운로드 정보</FieldLabel>
-      <div
-        style={{
-          padding: '12px 14px',
-          borderRadius: theme.radius.sm,
-          backgroundColor: theme.colors.surfaceMuted,
-          fontSize: theme.fontSize.sm,
-          color: theme.colors.text,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px',
-        }}
-      >
-        <div style={{ display: 'flex' }}>
-          <span style={{ width: '96px', flexShrink: 0, color: theme.colors.textMuted }}>
-            파일 보관
-          </span>
-          {stored !== null ? (
-            <b
-              style={{
-                color:
-                  stored.length === 0 || overMax ? theme.colors.danger : theme.colors.text,
-              }}
-            >
-              {(storedAll?.length ?? 0).toLocaleString()} / {(target?.length ?? 0).toLocaleString()}건
-            </b>
-          ) : (
-            <span style={{ color: theme.colors.textMuted }}>
-              {allLoading ? '검색 전체 조회 중...' : '-'}
-            </span>
-          )}
-        </div>
-        <div style={{ display: 'flex' }}>
-          <span style={{ width: '96px', flexShrink: 0, color: theme.colors.textMuted }}>
-            예상 용량
-          </span>
-          {stored !== null ? (
-            <b style={{ color: overSize ? theme.colors.danger : theme.colors.text }}>
-              {formatSize(storedBytes)}
-            </b>
-          ) : (
-            <span style={{ color: theme.colors.textMuted }}>-</span>
-          )}
-        </div>
-        <div style={{ display: 'flex' }}>
-          <span style={{ width: '96px', flexShrink: 0, color: theme.colors.textMuted }}>
-            한도
-          </span>
-          <span>
-            1회 최대 {BATCH_DOWNLOAD_MAX}개 · 총 {formatSize(BATCH_DOWNLOAD_MAX_BYTES)}
-          </span>
-        </div>
-        <div style={{ display: 'flex' }}>
-          <span style={{ width: '96px', flexShrink: 0, color: theme.colors.textMuted }}>
-            ZIP 비밀번호
-          </span>
-          <b style={{ color: theme.colors.warning }}>{BATCH_ZIP_PASSWORD}</b>
-        </div>
-        {droppedCount > 0 && (
-          <div style={{ color: theme.colors.warning }}>
-            한도 {BATCH_DOWNLOAD_MAX}개를 넘어 최신 {stored?.length.toLocaleString()}건만 받습니다 — 등록일이
-            오래된 {droppedCount.toLocaleString()}건 제외
-          </div>
-        )}
-        {(overMax || overSize) && (
-          <div style={{ color: theme.colors.danger }}>
-            {overMax
-              ? '보관 샘플 개수가 한도를 초과합니다 — 범위를 좁혀 주세요.'
-              : '예상 용량이 한도를 초과합니다 — 범위를 좁혀 주세요.'}
-          </div>
-        )}
-      </div>
-
-      <FieldLabel>파일명</FieldLabel>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <SearchInput
-          value={filename}
-          onChange={(e) => setFilename(e.target.value)}
-          style={{ flex: 1 }}
+    <ExportDialog
+      title="샘플 파일 다운로드"
+      width={520}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} autoFocus>
+            취소
+          </Button>
+          <Button onClick={handleDownload} disabled={!canDownload || allLoading} busy={downloading} busyLabel="다운로드 중...">
+            {allLoading ? '조회 중...' : stored !== null ? `다운로드 (${stored.length.toLocaleString()}건)` : '다운로드'}
+          </Button>
+        </>
+      }
+    >
+      <Section label="대상 범위">
+        <ScopeSegments
+          scope={scope}
+          onChange={(s) => {
+            setScope(s);
+            setNotice(null);
+          }}
+          selectedCount={selected.length}
+          listCount={listItems.length}
+          listLabel={listLabel}
+          all={all}
         />
-        <span style={{ fontSize: theme.fontSize.base, color: theme.colors.textMuted }}>.zip</span>
-      </div>
+      </Section>
 
-      {notice && (
-        <div style={{ marginTop: '10px', fontSize: theme.fontSize.sm, color: theme.colors.danger }}>
-          {notice}
-        </div>
+      <Section label="다운로드 정보">
+        <KV
+          labelWidth={96}
+          style={{ margin: 0, gap: '8px 12px', fontSize: theme.fontSize.base }}
+          rows={[
+            [
+              '파일 보관',
+              stored !== null ? (
+                <span>
+                  <b style={{ fontWeight: 600, color: stored.length === 0 || overMax ? c.dangerSoftText : c.text }}>{(storedAll?.length ?? 0).toLocaleString()}</b>
+                  {` / ${(target?.length ?? 0).toLocaleString()}건`}
+                </span>
+              ) : (
+                muted(allLoading ? '검색 전체 조회 중...' : '-')
+              ),
+            ],
+            ['예상 용량', stored !== null ? <span style={{ color: overSize ? c.dangerSoftText : undefined }}>{formatSize(storedBytes)}</span> : muted('-')],
+            ['한도', `1회 최대 ${BATCH_DOWNLOAD_MAX}개 · 총 ${formatSize(BATCH_DOWNLOAD_MAX_BYTES)}`],
+            ['ZIP 비밀번호', <span style={{ fontFamily: MONO }}>{BATCH_ZIP_PASSWORD}</span>],
+          ]}
+        />
+      </Section>
+
+      {droppedCount > 0 && (
+        <Note tone="warning">
+          한도 {BATCH_DOWNLOAD_MAX}개를 넘어 최신 {stored?.length.toLocaleString()}건만 받습니다 — 등록일이 오래된 {droppedCount.toLocaleString()}건 제외
+        </Note>
+      )}
+      {(overMax || overSize) && (
+        <Note tone="danger">
+          {overMax ? '보관 샘플 개수가 한도를 초과합니다 — 범위를 좁혀 주세요.' : '예상 용량이 한도를 초과합니다 — 범위를 좁혀 주세요.'}
+        </Note>
       )}
 
-      <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>
-          취소
-        </Button>
-        <Button onClick={handleDownload} disabled={!canDownload || downloading || allLoading}>
-          {downloading
-            ? '다운로드 중...'
-            : allLoading
-              ? '조회 중...'
-              : stored !== null
-                ? `다운로드 (${stored.length.toLocaleString()}건)`
-                : '다운로드'}
-        </Button>
-      </ModalFooter>
-    </Modal>
+      <Section label="파일명">
+        <FileNameInput value={filename} ext=".zip" onChange={setFilename} />
+      </Section>
+
+      {notice && <Note tone="danger">{notice}</Note>}
+    </ExportDialog>
   );
 }

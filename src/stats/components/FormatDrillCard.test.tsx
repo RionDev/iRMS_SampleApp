@@ -2,17 +2,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let lastClick: ((p: { name: string; dataIndex: number; data: unknown }) => void) | undefined;
-vi.mock('./EChart', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./EChart')>();
-  return {
-    ...actual,
-    EChart: ({ onClick }: { onClick?: typeof lastClick }) => {
-      if (onClick) lastClick = onClick;
-      return <div data-testid="echart" />;
-    },
-  };
-});
 vi.mock('../services/statsService', () => ({
   getFormat: vi.fn(),
   getFormatCategory: vi.fn(),
@@ -24,27 +13,40 @@ import * as svc from '../services/statsService';
 import { FormatDrillCard } from './FormatDrillCard';
 
 const dist = (items: { id: number; name: string; count: number }[]) => ({ view: 'week' as const, range: null, computed_at: null, items, others: 0 });
+const HINT = '포맷을 왼쪽에서 누르거나 오른쪽 위에서 고르면 그 포맷의 file_category · file_spectype 이 열립니다.';
 
 describe('FormatDrillCard', () => {
   beforeEach(() => {
-    lastClick = undefined;
     vi.clearAllMocks();
     vi.mocked(svc.getFormat).mockResolvedValue(dist([{ id: 1, name: 'PE32', count: 9 }, { id: 7, name: 'ELF', count: 2 }]));
     vi.mocked(svc.getFormatCategory).mockResolvedValue(dist([{ id: 3, name: 'Packer', count: 4 }]));
     vi.mocked(svc.getFormatSpectype).mockResolvedValue(dist([{ id: 4, name: 'UPX', count: 4 }]));
-    vi.mocked(svc.getTrend).mockResolvedValue({ kind: 'format', computed_date: '2026-09-27', window: null, rising: [], new: [] });
+    vi.mocked(svc.getTrend).mockResolvedValue({
+      kind: 'format',
+      computed_date: '2026-09-27',
+      window: { cur: { from: '2026-09-20', to: '2026-09-26' }, prev: { from: '2026-09-13', to: '2026-09-19' } },
+      rising: [{ id: 2, name: 'PE64', rank: 1, cur_count: 13, prev_count: 5, growth_pct: 160 }],
+      new: [],
+    });
   });
 
-  it('막대 클릭 → 그 포맷의 category·spectype 을 부르고 경로를 표시', async () => {
+  it('고르기 전 오른쪽은 급상승 표 + 안내, 포맷 줄을 누르면 그 포맷의 category·spectype, 전체 포맷으로 되돌림', async () => {
     render(<FormatDrillCard view="week" />);
-    expect(await screen.findByText('포맷을 선택하면 세부 분포가 열립니다')).toBeInTheDocument();
-    await waitFor(() => expect(lastClick).toBeDefined());
-    lastClick!({ name: 'PE32', dataIndex: 1, data: { value: 9, id: 1 } });
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
+    expect(await screen.findByText('PE64')).toBeInTheDocument();
+    expect(screen.getByText('+160%')).toBeInTheDocument();
+    expect(svc.getTrend).toHaveBeenCalledWith('format', { limit: 20 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /PE32/ }));
     await waitFor(() => expect(svc.getFormatCategory).toHaveBeenCalledWith(1, 'week'));
     expect(svc.getFormatSpectype).toHaveBeenCalledWith(1, 'week', 10);
-    expect(await screen.findByText('› PE32')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '전체 포맷' }));
-    expect(await screen.findByText('포맷을 선택하면 세부 분포가 열립니다')).toBeInTheDocument();
+    expect(await screen.findByText('PE32 — file_category')).toBeInTheDocument();
+    expect(screen.getByText('PE32 — file_spectype')).toBeInTheDocument();
+    expect(await screen.findByText('Packer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PE32/ })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.change(screen.getByRole('combobox', { name: '포맷' }), { target: { value: '' } });
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
   });
 
   it('급상승 모드: 선택 상자로 고르면 category·spectype 급상승', async () => {

@@ -6,7 +6,7 @@ interface CopyButtonProps {
   title?: string;
 }
 
-/** 클립보드 복사 아이콘 버튼 — 복사 후 1.5초간 체크 표시 */
+/** 클립보드 복사 아이콘 단추 (흐린 글자색, 20px) — 복사하면 1.5초 동안 체크 */
 export function CopyButton({ text, title = '복사' }: CopyButtonProps) {
   const { theme } = useThemeStore();
   const [copied, setCopied] = useState(false);
@@ -19,7 +19,7 @@ export function CopyButton({ text, title = '복사' }: CopyButtonProps) {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // 비 HTTPS 환경 fallback
+      // HTTPS 가 아닌 곳 — textarea 로 복사
       const textarea = document.createElement('textarea');
       textarea.value = text;
       document.body.appendChild(textarea);
@@ -37,27 +37,30 @@ export function CopyButton({ text, title = '복사' }: CopyButtonProps) {
       type="button"
       onClick={handleClick}
       title={copied ? '복사됨' : title}
+      aria-label={title}
+      className="irms-btn-ghost"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        width: '22px',
-        height: '22px',
+        width: '20px',
+        height: '20px',
         padding: 0,
         border: 'none',
         borderRadius: theme.radius.sm,
         backgroundColor: 'transparent',
-        color: copied ? theme.colors.success : theme.colors.textMuted,
+        color: copied ? theme.colors.successSoftText : theme.colors.textMuted,
         cursor: 'pointer',
         flexShrink: 0,
+        verticalAlign: 'middle',
       }}
     >
       {copied ? (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <polyline points="20 6 9 17 4 12" />
         </svg>
       ) : (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
         </svg>
